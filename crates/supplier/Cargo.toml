@@ -1,0 +1,12 @@
+[package]
+name = "abeds-supplier"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+async-trait = "0.1"
+jiff = "1"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
