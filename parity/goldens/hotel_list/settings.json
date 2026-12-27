@@ -1,0 +1,20 @@
+{
+  "supplier": "acme",
+  "display_name": "A supplier that nobody has heard of",
+  "input": {
+    "path": "list.csv",
+    "delimiter": ";",
+    "columns": {
+      "external_id": "hotel id",
+      "name": "Hotel Name",
+      "lat": "lat",
+      "lon": "lon",
+      "city": 4,
+      "country": "Country"
+    }
+  },
+  "countries": ["TR", "CY"],
+  "code_namespaces": ["expedia_rapid", "juniper"],
+  "data": {"code_hits": "code_hits.csv"},
+  "work_dir": "work"
+}

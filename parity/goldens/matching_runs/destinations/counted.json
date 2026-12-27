@@ -1,0 +1,26 @@
+{
+  "dry": {
+    "Zones": 202,
+    "Proposed": 172,
+    "AutoApplied": 65,
+    "AutoApplyFailed": 0,
+    "Held": 107,
+    "BelowShare": 7,
+    "Rejected": 18,
+    "TargetTaken": 10,
+    "Superseded": 0,
+    "FirstFailure": ""
+  },
+  "real": {
+    "Zones": 202,
+    "Proposed": 172,
+    "AutoApplied": 65,
+    "AutoApplyFailed": 0,
+    "Held": 107,
+    "BelowShare": 7,
+    "Rejected": 18,
+    "TargetTaken": 10,
+    "Superseded": 59,
+    "FirstFailure": ""
+  }
+}

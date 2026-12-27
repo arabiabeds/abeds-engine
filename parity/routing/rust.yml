@@ -1,0 +1,19 @@
+# The partners on the Rust service. The key is read as the services read it: any scheme, any order
+# of fields, spaces allowed, field name in any case, key exact. Anything else stays on Go.
+http:
+  routers:
+    rust-rest:
+      rule: Host(`partner.test`) && PathPrefix(`/v1/`) && HeaderRegexp(`Authorization`, `^\s*\S+\s+([^,]*,)*\s*(?i:apikey)\s*=\s*(moved-key)\s*(,|$)`)
+      priority: 300
+      entryPoints: [websecure]
+      service: rust-rest
+      tls: {}
+    rust-grpc:
+      rule: Host(`partner.test`) && PathPrefix(`/abeds.v1.`) && HeaderRegexp(`Authorization`, `^\s*\S+\s+([^,]*,)*\s*(?i:apikey)\s*=\s*(moved-key)\s*(,|$)`)
+      priority: 300
+      entryPoints: [websecure]
+      service: rust-grpc
+      tls: {}
+  services:
+    rust-rest: { loadBalancer: { servers: [{ url: "http://host.docker.internal:18301" }] } }
+    rust-grpc: { loadBalancer: { servers: [{ url: "h2c://host.docker.internal:18302" }] } }

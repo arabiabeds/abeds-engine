@@ -1,0 +1,23 @@
+# Which Go files each ported part was written from. The first line is the commit they were read at.
+base 535b236ca1e27ebfa08ae03330321707842d1d39
+crates/auth            internal/auth internal/grpcapi/auth.go internal/retail/session.go internal/retail/roles.go internal/retail/http_auth.go internal/retail/service.go internal/config/config.go internal/db/internal_tokens.go internal/db/portal_users.go internal/db/api_credentials.go internal/db/organizations.go
+crates/booking         internal/booking internal/commerce internal/markup internal/incidents internal/pricedisputes
+crates/db              migrations internal/db internal/capability
+crates/mapping         internal/mappingimport internal/suppliermap internal/server/unswept.go internal/ingest/matching_syncs.go cmd/abeds/mode_match.go cmd/abeds/auto_match.go cmd/abeds/mode_buildings.go cmd/abeds/mode_places.go cmd/abeds/mode_hashimages.go cmd/abeds/mode_suppliermap.go
+src/services/mailgun.rs internal/notify
+crates/foundation      internal/apierr internal/db/secrets.go internal/server/respond.go internal/imagecdn/signer.go internal/imagecdn/rewrite.go
+crates/matching        internal/matching internal/roomlist internal/roomtag internal/imagehash internal/extbuildings internal/extplaces
+crates/partner-api     internal/grpcapi internal/grpcadapter internal/server internal/model internal/content
+crates/payments        internal/payments
+crates/photos          internal/imagecdn internal/db/image_cdn.go internal/server/handlers_image_cdn.go
+crates/retail          internal/retail internal/server/retail_*.go internal/xlsx
+crates/salesforce      go.mod
+resources              web postman sdk/dotnet docs/openapi.json
+crates/search          internal/search internal/fx internal/icons internal/hotelattrs internal/money internal/avail internal/supplieraccess internal/taxlabel internal/sandboxrates
+crates/sessionlog      internal/sessionlog internal/server/sessions.go internal/server/retail_sessions.go internal/grpcadapter/session.go
+proto                  proto
+crates/webhooks        internal/partnerhooks internal/db/partner_webhooks.go
+crates/supplier        go.mod
+scripts/overture       scripts/overture
+scripts/hotel-list     scripts/supplier-mapping
+src                    internal/backoffice internal/config internal/metrics cmd/abeds/main.go cmd/abeds/boot.go cmd/abeds/serve.go cmd/abeds/flags.go cmd/abeds/runtrack.go cmd/abeds/mode_sessionlog.go

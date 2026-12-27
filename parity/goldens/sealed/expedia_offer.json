@@ -1,0 +1,1 @@
+{"price_check_link":"https://api.ean.com/v3/properties/12345/rooms/201/rates/rate-1?token=t","property_id":"12345","room_id":"201","rate_id":"rate-1","nightly_amount":50,"total_amount":100,"currency":"USD","refundable":true,"policy":"Free cancellation","expires_at":"2026-11-10T12:00:00Z","occupancies":["2","2-8,1"]}

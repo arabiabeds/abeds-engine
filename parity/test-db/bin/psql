@@ -1,0 +1,26 @@
+#!/bin/sh
+# psql for the tests: runs the one in our test container, and reaches nothing else.
+set -eu
+
+database=
+for argument do
+    shift
+    case $argument in
+        --host=127.0.0.1 | --host=localhost | --port=5435) continue ;;
+        --host=* | --port=*)
+            echo "this psql only reaches the test container on 127.0.0.1:5435" >&2
+            exit 2
+            ;;
+        --dbname=*) database=${argument#--dbname=} ;;
+    esac
+    set -- "$@" "$argument"
+done
+
+run() { docker exec -i abeds-engine-db psql "$@"; }
+
+# Before it rebuilds a test's copy the framework drops the tables, but not the schema and its
+# functions, and the baseline creates both. Only its numbered copies are emptied here.
+case $database in
+    *_test_[0-9]*) run -U postgres -qd "$database" -c 'DROP SCHEMA IF EXISTS own_portal CASCADE' </dev/null 2>/dev/null ;;
+esac
+run "$@"

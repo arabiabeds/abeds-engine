@@ -1,0 +1,1776 @@
+{
+ "asked": {
+  "http://photos.example/broken.jpg": 3,
+  "http://photos.example/drawing.svg": 1,
+  "http://photos.example/empty.jpg": 1,
+  "http://photos.example/forbidden.jpg": 1,
+  "http://photos.example/gone.jpg": 1,
+  "http://photos.example/lobby.jpg": 1,
+  "http://photos.example/no-extension": 1,
+  "http://photos.example/old.bmp": 1,
+  "http://photos.example/page.jpg": 1,
+  "http://photos.example/pool.gif": 1,
+  "http://photos.example/room.png": 1,
+  "http://photos.example/view.webp?w=800\u0026q=ü": 1,
+  "http://photos.example/wrong-name.png": 1
+ },
+ "base": "https://engine.example",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/broken.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/broken.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/broken.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/drawing.svg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/drawing.svg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/drawing.svg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/empty.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/empty.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/empty.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/forbidden.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/forbidden.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/forbidden.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/gone.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/gone.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/gone.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/no-extension",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 64,
+    "sha256": "a277f104e13a88ee54aa0e81161a7a1958fb05562aca410da3b647266f08fe24"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/no-extension",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 64,
+    "sha256": "a277f104e13a88ee54aa0e81161a7a1958fb05562aca410da3b647266f08fe24"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/no-extension",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/old.bmp",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/bmp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 90,
+    "sha256": "771a826232d4e71d4fd6f50fcf0d24689d7b021b1a7d3619f78caa5febf8b371"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/old.bmp",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/bmp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 90,
+    "sha256": "771a826232d4e71d4fd6f50fcf0d24689d7b021b1a7d3619f78caa5febf8b371"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/old.bmp",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/bmp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/page.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/page.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 665,
+    "sha256": "6e1b8a6937914d22b5da746b4ffac8626e49cf5f633b85bd5cc73917c7759b9a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/page.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=300",
+     "content-type": "image/png",
+     "x-abeds-image-fallback": "1"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/pool.gif",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/gif",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 200,
+    "sha256": "f35704ee0e58c237dc5b0f20143d86717ed95a2d5e7588b312dd7478d81a21b8"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/pool.gif",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/gif",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 200,
+    "sha256": "f35704ee0e58c237dc5b0f20143d86717ed95a2d5e7588b312dd7478d81a21b8"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/pool.gif",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/gif",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/room.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 300,
+    "sha256": "8203d00ac3b42bb8663d9b6c1516caaf714af460674f798898e4bf2f93b1021a"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/room.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 300,
+    "sha256": "8203d00ac3b42bb8663d9b6c1516caaf714af460674f798898e4bf2f93b1021a"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/room.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/view.webp?w=800\u0026q=ü",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/webp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 700,
+    "sha256": "8ea9ed8968cf17768443ff43673d1b8b81b5fa7f8f9fbba8d1d1d33b2966cd48"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/view.webp?w=800\u0026q=ü",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/webp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 700,
+    "sha256": "8ea9ed8968cf17768443ff43673d1b8b81b5fa7f8f9fbba8d1d1d33b2966cd48"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/view.webp?w=800\u0026q=ü",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/webp",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/wrong-name.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 80,
+    "sha256": "2f45983305cee7a679452378db9831a8fa56816cf44c57dd8d544ae49fc770ce"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/wrong-name.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 80,
+    "sha256": "2f45983305cee7a679452378db9831a8fa56816cf44c57dd8d544ae49fc770ce"
+   }
+  },
+  {
+   "request": {
+    "method": "HEAD",
+    "source": "http://photos.example/wrong-name.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-None-Match": "THE TAG"
+    }
+   },
+   "answer": {
+    "status": 304,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-None-Match": "\"another\", THE TAG"
+    }
+   },
+   "answer": {
+    "status": 304,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-None-Match": "W/THE TAG"
+    }
+   },
+   "answer": {
+    "status": 304,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-None-Match": "\"another\""
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-None-Match": "*"
+    }
+   },
+   "answer": {
+    "status": 304,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"
+    }
+   },
+   "answer": {
+    "status": 304,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "If-Modified-Since": "Fri, 01 Jan 2010 00:00:00 GMT"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "Range": "bytes=0-99"
+    }
+   },
+   "answer": {
+    "status": 206,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-range": "bytes 0-99/5000",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 100,
+    "sha256": "4e974d99f814411859842146f2e4f2944ec9628610946dc8a0116a719cc320df"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "Range": "bytes=4900-"
+    }
+   },
+   "answer": {
+    "status": 206,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-range": "bytes 4900-4999/5000",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 100,
+    "sha256": "d876885b7f40eae70bd1f5247a9854914fa5812ce63998e2d894a68e187967cb"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "Range": "bytes=-100"
+    }
+   },
+   "answer": {
+    "status": 206,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-range": "bytes 4900-4999/5000",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 100,
+    "sha256": "d876885b7f40eae70bd1f5247a9854914fa5812ce63998e2d894a68e187967cb"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "203.0.113.7",
+    "headers": {
+     "Range": "bytes=4000-9999"
+    }
+   },
+   "answer": {
+    "status": 206,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-range": "bytes 4000-4999/5000",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 1000,
+    "sha256": "df1329c8b6c7cf3740bbe2f8bab34d253a8d9534a79dceea18177081fdf9f0e9"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.png",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg.x",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "joC4IrYjC9-b0l5eC4g_tQ/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQA/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "ntg2exayyeoqnp1n-g1-uq/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "x/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZw.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/x",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/aHR0cDovL3Bob3Rvcy5leGFtcGxlL2xvYmJ5LmpwZwA.jpg",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "link": "NtG2eXayYEOqNp1N-g1-uQ/7",
+    "peer": "203.0.113.7"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 56,
+    "sha256": "a0c0c0dae647bd1e2fe75aab6586187bdb4c6f227e1524c70484b2ec75a9b9ed",
+    "text": "{\"error\":{\"code\":\"not_found\",\"message\":\"no such image\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "198.51.100.9"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "198.51.100.9",
+    "headers": {
+     "X-Forwarded-For": "203.0.113.20"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "198.51.100.9",
+    "headers": {
+     "CF-Connecting-IP": "203.0.113.21"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "127.0.0.1"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "203.0.113.22"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "203.0.113.23",
+     "X-Forwarded-For": "198.51.100.23"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "203.0.113.24, 198.51.100.24"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "203.0.113.25",
+     "X-Forwarded-For": "162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "198.51.100.26",
+     "X-Forwarded-For": "162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "203.0.113.27",
+     "X-Forwarded-For": "203.0.113.27, 162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "198.51.100.28",
+     "X-Forwarded-For": "203.0.113.28, 198.51.100.28, 162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "2a06:98c0:3600::103",
+     "X-Forwarded-For": "203.0.113.29, 2a06:98c0:3600::103, 162.158.1.1"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "203.0.113.30, 172.18.0.5"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "162.158.1.1",
+    "headers": {
+     "CF-Connecting-IP": "203.0.113.31"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "CF-Connecting-IP": "2001:db8:1::7",
+     "X-Forwarded-For": "2400:cb00::1"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "2001:db8:1::8"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "2001:db8:2::8"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "::ffff:203.0.113.32"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "192.0.2.4"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "public, max-age=604800",
+     "content-type": "image/jpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "size": 5000,
+    "sha256": "b031a437212623fba1a869560fc50967ed86a19309a66fab3412aec54cf2de2b"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "source": "http://photos.example/lobby.jpg",
+    "peer": "10.0.1.2",
+    "headers": {
+     "X-Forwarded-For": "192.0.2.5"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "size": 102,
+    "sha256": "212fc7ee38ea973bf63b0fca50da77a893d0dbf6a992f9edd42695439be03d3c",
+    "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"this address is not allowed to use the ArabiaBeds image CDN\"}}"
+   }
+  }
+ ],
+ "key": "a made-up signing key",
+ "ranges": [
+  "203.0.113.0/24",
+  "2001:db8:1::/48",
+  "192.0.2.4/32"
+ ],
+ "sources": {
+  "http://photos.example/broken.jpg": {
+   "status": 503
+  },
+  "http://photos.example/drawing.svg": {
+   "status": 200,
+   "begins": "3c73766720786d6c6e733d22687474703a2f2f7777772e77332e6f72672f323030302f737667223e",
+   "size": 400
+  },
+  "http://photos.example/empty.jpg": {
+   "status": 200
+  },
+  "http://photos.example/forbidden.jpg": {
+   "status": 403
+  },
+  "http://photos.example/gone.jpg": {
+   "status": 404
+  },
+  "http://photos.example/lobby.jpg": {
+   "status": 200,
+   "begins": "ffd8ffe000104a464946",
+   "size": 5000
+  },
+  "http://photos.example/no-extension": {
+   "status": 200,
+   "begins": "ffd8ffdb",
+   "size": 64
+  },
+  "http://photos.example/old.bmp": {
+   "status": 200,
+   "begins": "424d",
+   "size": 90
+  },
+  "http://photos.example/page.jpg": {
+   "status": 200,
+   "begins": "3c21444f43545950452068746d6c3e3c68746d6c3e",
+   "size": 400
+  },
+  "http://photos.example/pool.gif": {
+   "status": 200,
+   "begins": "474946383961",
+   "size": 200
+  },
+  "http://photos.example/room.png": {
+   "status": 200,
+   "begins": "89504e470d0a1a0a",
+   "size": 300
+  },
+  "http://photos.example/view.webp?w=800\u0026q=ü": {
+   "status": 200,
+   "begins": "52494646000000005745425056503820",
+   "size": 700
+  },
+  "http://photos.example/wrong-name.png": {
+   "status": 200,
+   "begins": "ffd8ffe1",
+   "size": 80
+  }
+ },
+ "visits": [
+  {
+   "address": "10.0.1.2",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "127.0.0.1",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "162.158.1.1",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "192.0.2.4",
+   "range": 3,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "192.0.2.5",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "198.51.100.23",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "198.51.100.24",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "198.51.100.26",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "198.51.100.28",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "198.51.100.9",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 3,
+   "bytes": 0
+  },
+  {
+   "address": "2001:db8:1::7",
+   "range": 2,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "2001:db8:1::8",
+   "range": 2,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "2001:db8:2::8",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  },
+  {
+   "address": "203.0.113.22",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.25",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.27",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.30",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.31",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.32",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 1,
+   "bytes": 5000
+  },
+  {
+   "address": "203.0.113.7",
+   "range": 1,
+   "outcome": "fallback",
+   "requests": 18,
+   "bytes": 11970
+  },
+  {
+   "address": "203.0.113.7",
+   "range": 1,
+   "outcome": "hit",
+   "requests": 28,
+   "bytes": 82868
+  },
+  {
+   "address": "203.0.113.7",
+   "range": 1,
+   "outcome": "invalid",
+   "requests": 9,
+   "bytes": 0
+  },
+  {
+   "address": "203.0.113.7",
+   "range": 1,
+   "outcome": "miss",
+   "requests": 7,
+   "bytes": 6434
+  },
+  {
+   "address": "2a06:98c0:3600::103",
+   "range": 0,
+   "outcome": "denied",
+   "requests": 1,
+   "bytes": 0
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+# The partners that this service answers, for the folder of rules of Traefik. It reads a changed file at once, so moving a
+# partner here or back needs no deploy. Every other request stays with the Go service.
+#
+# The key is read as both services read it: any scheme, any order of fields, spaces allowed, the name of the field in any
+# case, the key exactly. Several keys are separated by |.
+http:
+  routers:
+    abeds-engine-partners:
+      rule: Host(`engine.example`) && (PathPrefix(`/client/v1/`) || PathPrefix(`/api/v1/`)) && HeaderRegexp(`Authorization`, `^\s*\S+\s+([^,]*,)*\s*(?i:apikey)\s*=\s*(moved-key)\s*(,|$)`)
+      priority: 300
+      entryPoints: [websecure]
+      service: abeds-engine-web@docker
+      tls: { certResolver: letsencrypt }
+    abeds-engine-partners-grpc:
+      rule: Host(`engine.example`) && PathPrefix(`/abeds.v1.`) && HeaderRegexp(`Authorization`, `^\s*\S+\s+([^,]*,)*\s*(?i:apikey)\s*=\s*(moved-key)\s*(,|$)`)
+      priority: 300
+      entryPoints: [websecure]
+      service: abeds-engine-grpc@docker
+      tls: { certResolver: letsencrypt }

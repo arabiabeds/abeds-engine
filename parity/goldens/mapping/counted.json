@@ -1,0 +1,72 @@
+{
+  "hotel": {
+    "mapped": 6885,
+    "pending_high": 232,
+    "suppliers": [
+      {
+        "code": "parity-one",
+        "name": "Parity One",
+        "total": 267,
+        "mapped": 87,
+        "share": 0.3258426966292135
+      },
+      {
+        "code": "parity-three",
+        "name": "Parity Three",
+        "total": 75,
+        "mapped": 75,
+        "share": 1
+      },
+      {
+        "code": "parity-two",
+        "name": "Parity Two",
+        "total": 241,
+        "mapped": 67,
+        "share": 0.27800829875518673
+      },
+      {
+        "code": "",
+        "name": "Parity without a code",
+        "total": 30,
+        "mapped": 30,
+        "share": 1
+      }
+    ],
+    "unmatched": 39616
+  },
+  "room": {
+    "mapped": 28654,
+    "pending_high": 146,
+    "suppliers": [
+      {
+        "code": "parity-one",
+        "name": "Parity One",
+        "total": 242,
+        "mapped": 3,
+        "share": 0.012396694214876033
+      },
+      {
+        "code": "parity-three",
+        "name": "Parity Three",
+        "total": 70,
+        "mapped": 3,
+        "share": 0.04285714285714286
+      },
+      {
+        "code": "parity-two",
+        "name": "Parity Two",
+        "total": 221,
+        "mapped": 0,
+        "share": 0
+      },
+      {
+        "code": "",
+        "name": "Parity without a code",
+        "total": 25,
+        "mapped": 0,
+        "share": 0
+      }
+    ],
+    "unmatched": 133368
+  }
+}

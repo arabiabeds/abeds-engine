@@ -1,0 +1,67 @@
+# For labels.sh: small web servers in place of both services. The one of the Go service has the routers that Dokploy makes
+# for the hosts in its Domains tab, and the gRPC router of its own file.
+services:
+  abeds-engine:
+    build: !reset null
+    image: python:3.12-alpine
+    env_file: !reset null
+    entrypoint: [python, -c]
+    command: &answer
+      - |
+        import http.server, os, threading
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.end_headers()
+                self.wfile.write(f"{os.environ['WHO']} {self.server.server_port}".encode())
+            do_POST = do_GET
+            def log_message(self, *_): pass
+        grpc = http.server.ThreadingHTTPServer(("", 9090), Answer)
+        threading.Thread(target=grpc.serve_forever, daemon=True).start()
+        http.server.ThreadingHTTPServer(("", 8080), Answer).serve_forever()
+    environment: { WHO: here }
+    labels:
+      - parity=routing
+      # The stand-in knows no h2c.
+      - traefik.http.services.abeds-engine-grpc.loadbalancer.server.scheme=http
+      # What Dokploy adds for the host of this service.
+      - traefik.http.routers.new-1-websecure.rule=Host(`new.example`)
+      - traefik.http.routers.new-1-websecure.entrypoints=websecure
+      - traefik.http.routers.new-1-websecure.tls=true
+      - traefik.http.routers.new-1-websecure.service=new-1-websecure
+      - traefik.http.services.new-1-websecure.loadbalancer.server.port=8080
+
+  go:
+    image: python:3.12-alpine
+    entrypoint: [python, -c]
+    command: *answer
+    environment: { WHO: go }
+    networks: [dokploy-network]
+    labels:
+      - parity=routing
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.go-1-websecure.rule=Host(`engine.example`)
+      - traefik.http.routers.go-1-websecure.entrypoints=websecure
+      - traefik.http.routers.go-1-websecure.tls=true
+      - traefik.http.routers.go-1-websecure.service=go-1-websecure
+      - traefik.http.services.go-1-websecure.loadbalancer.server.port=8080
+      - traefik.http.routers.abeds-grpc.rule=Host(`engine.example`) && (PathPrefix(`/abeds.v1.`) || PathPrefix(`/grpc.reflection.`) || PathPrefix(`/grpc.health.`))
+      - traefik.http.routers.abeds-grpc.priority=200
+      - traefik.http.routers.abeds-grpc.entrypoints=websecure
+      - traefik.http.routers.abeds-grpc.tls=true
+      - traefik.http.routers.abeds-grpc.service=abeds-grpc-svc
+      - traefik.http.services.abeds-grpc-svc.loadbalancer.server.port=9090
+
+  # Finds the containers by their labels, as on the server.
+  traefik:
+    image: traefik:v3.6
+    command:
+      - --entrypoints.websecure.address=:443
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.constraints=Label(`parity`, `routing`)
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true
+      - --log.level=ERROR
+    ports: ["127.0.0.1:18443:443"]
+    networks: [dokploy-network]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro", "/dynamic"]
