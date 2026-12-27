@@ -10,7 +10,7 @@ Sen yokken önerimle ilerledim. Karar gerektiren her nokta burada: seçenekler, 
 
 | No | Soru | Önerim |
 |---|---|---|
-| S1 | Kod yalnız bu bilgisayarda duruyor. GitHub'a gönderilsin mi? | Evet: bir dala commit, push ve PR. **İznini bekliyorum** |
+| S1 | Kod GitHub'da: `rewrite` dalı, PR #1. Kontroller çalışmadı, hesapta ödeme ya da harcama sınırı sorunu var | Billing & plans sayfasına bakılsın, sonra kontroller yeniden başlatılsın |
 | S14 | Tedarikçi servisi nasıl olsun? O olmadan burada arama ve rezervasyon yapılamaz | Bugünkü Go kütüphanesinin önüne ince bir servis |
 | S3 | Canlıdaki `own_portal` yedeği | Günlük otomatik yedek ve bir kez geri yükleme denemesi. Yedeği siz alırsınız |
 | S51 | Program nerede derlensin? | GitHub'da. Sunucu hazır imajı indirsin |
@@ -118,7 +118,7 @@ Son olarak, bir tedarikçiye aynı anda en çok kaç istek gideceğini de servis
 
 ### S1. Kod nerede saklansın?
 
-Bu klasör henüz bir git deposu değil ve hiçbir şey commit edilmedi. Kodun tek kopyası bu bilgisayarda; disk giderse her şey gider.
+Soru sorulduğunda klasör bir git deposu değildi ve kodun tek kopyası bu bilgisayardaydı.
 
 - **A (tercihim):** Klasörü git deposu yapayım, işi anlamlı parçalar hâlinde bir dala commit edeyim, özel GitHub reposuna push edip PR açayım. Repo şu an boş; PR açılabilsin diye önce `main`e yalnız `README.md` ve `.gitignore` dosyalarını koyan küçük bir ilk commit gerekiyor. Main'e birleştirmek sende kalır.
 - B: Yalnızca yerelde commit edeyim, push'u sen yap.
@@ -126,8 +126,8 @@ Bu klasör henüz bir git deposu değil ve hiçbir şey commit edilmedi. Kodun t
 
 Push'tan sonra GitHub'daki kontroller kendiliğinden çalışır ve hesabın derleme dakikalarını kullanır. Onları burada, gönderilecek dosyaların aynısıyla ve Linux'ta önceden çalıştırdım: hepsi geçiyor, iki işlemciyle yaklaşık yarım saat sürüyor. Gönderilecek dosyalarda şifre, `.env`, yedek ya da gerçek müşteri bilgisi yok.
 
-**Şu an:** C. Commit ve push için açık iznin gerekiyor.
-**Cevabın:**
+**Şu an:** A yapıldı. Kod `rewrite` dalında, PR #1 olarak duruyor. GitHub kontrolleri başlatmadı: hesapta ödeme ya da harcama sınırı sorunu olduğunu söylüyor (Billing & plans). O düzelince kontroller yeniden başlatılmalı.
+**Cevabın:** A (27 Aralık 2026)
 
 ### S3. Canlıdaki `own_portal` şemasının yedeği
 
