@@ -1,0 +1,471 @@
+// Availability search: the priced, filtered, faceted property search.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+import "abeds/v1/common.proto";
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Priced availability search.
+service SearchService {
+  // Search availability. Mirrors POST /client/v1/search/by-location and /client/v1/search/by-property.
+  //
+  // The REST API business rules apply here too: a check-in
+  // in the past fails with FAILED_PRECONDITION. Prices are live supplier
+  // availability.
+  rpc Search(SearchRequest) returns (SearchResponse);
+
+  // Progressive search: the same search as Search, delivered as the
+  // suppliers answer. Takes the same request, under the same credential,
+  // module, test-mode and supplier-access rules, and fails with the same
+  // status codes before the first event. The stream is one supplier fan-out:
+  // the first supplier's hotels arrive as soon as it answers, and later
+  // suppliers are folded in as revisions. See SearchStreamEvent for how a
+  // client applies the events. The complete event is always the last one;
+  // folded with the events before it, it equals what Search answers for the
+  // same supplier offers. Cancelling the call cancels the search.
+  rpc SearchStream(SearchRequest) returns (stream SearchStreamEvent);
+}
+
+// A circular geographic constraint. All three fields are required when `geo` is
+// set; `radius_km` must be between 1 and 200.
+message GeoPoint {
+  // Centre latitude in decimal degrees.
+  double latitude = 1;
+  // Centre longitude in decimal degrees.
+  double longitude = 2;
+  // Search radius in kilometres, 1-200. Distance is haversine.
+  double radius_km = 3;
+}
+
+// Post-pricing filters. Every list facet uses AND semantics (the property must
+// carry all listed values) and is matched case-insensitively.
+message SearchFilters {
+  // Minimum nightly rate, inclusive. Absent = no lower bound.
+  optional double price_min = 1;
+  // Maximum nightly rate, inclusive. Absent = no upper bound.
+  optional double price_max = 2;
+  // Minimum star rating, inclusive. Absent = no lower bound.
+  optional double star_min = 3;
+  // Maximum star rating, inclusive. Absent = no upper bound.
+  optional double star_max = 4;
+  // Required supplier categories, e.g. ["Hotel","Resort"].
+  repeated string category = 5;
+  // Required property amenities, e.g. ["Pool","Spa"].
+  repeated string amenities = 6;
+  // Required marketing themes, e.g. ["Beachfront"].
+  repeated string themes = 7;
+  // Required property tags, e.g. ["Top Rated"].
+  repeated string tags = 8;
+  // Required room tags, e.g. ["Ocean View"].
+  repeated string room_tags = 9;
+  // When true, only refundable rates (and the properties offering them).
+  optional bool refundable_only = 10;
+  // ISO 3166-1 alpha-2 country code filter.
+  string country_code = 11;
+  // Exact (case-insensitive) city filter.
+  string city = 12;
+  // Case-insensitive substring match on the property name.
+  string name_contains = 13;
+  // When true, only rates that include breakfast (board BB, HB, FB or AI).
+  optional bool breakfast_included = 14;
+  // Only rates whose board_type is one of these: "RO", "BB", "HB", "FB",
+  // "AI". An unknown value is INVALID_ARGUMENT on filters.board_types.
+  repeated string board_types = 15;
+  // Only rates whose refundability is one of these: "refundable",
+  // "non_refundable", "partially_refundable". An unknown value is
+  // INVALID_ARGUMENT on filters.refundability.
+  repeated string refundability = 16;
+}
+
+// Request for SearchService.Search.
+//
+// Destination resolution precedence: `property_ids` > `geo` > `region_id` >
+// `destination`. At least one must be present, otherwise INVALID_ARGUMENT -
+// there is no implicit default destination.
+message SearchRequest {
+  // Check-in date, YYYY-MM-DD. Today (UTC) or later; a past date fails.
+  string checkin = 1;
+  // Check-out date, YYYY-MM-DD. Strictly after checkin, max 30 nights.
+  string checkout = 2;
+  // Guests per room, >= 1 and <= the room's max_occupancy.
+  int32 occupancy = 3;
+  // Number of rooms requested; 0 is treated as 1.
+  int32 rooms = 4;
+  // 3-letter uppercase currency code, e.g. "USD".
+  string currency = 5;
+
+  // Free-text destination: region name, city, property name or property id.
+  string destination = 6;
+  // Region id.
+  string region_id = 7;
+  // Explicit property ids; highest precedence destination form.
+  repeated string property_ids = 8;
+  // Radius search around a point. Absent = not a geo search.
+  optional GeoPoint geo = 9;
+
+  // Post-pricing filters. Absent = no filtering.
+  SearchFilters filters = 10;
+
+  // Sort order: recommended (default), price_asc, price_desc, star_desc,
+  // star_asc, name_asc, name_desc, distance_asc, rating_desc. Anything else ->
+  // INVALID_ARGUMENT. `distance_asc` requires `geo`.
+  string sort = 11;
+  // Page size; 0 = default 100, values above 250 are clamped to 250.
+  int32 limit = 12;
+  // Zero-based row offset.
+  int32 offset = 13;
+
+  // Collapse rooms that share a canonical room across suppliers to one row
+  // carrying the single cheapest rate plan, and hide supplier identity. Mirrors
+  // show_best_rate_only on POST /client/v1/search. Default false: one row per
+  // supplier room, every rate plan.
+  bool show_best_rate_only = 14;
+
+  // Ages of the children in every room, beside the `occupancy` adults:
+  // each 0..17, at most 6. Empty = adults only. Mirrors children_ages on
+  // POST /api/v1/search.
+  repeated int32 children_ages = 15;
+
+  // The guest's nationality, ISO 3166-1 alpha-2 (e.g. "SA"). Optional:
+  // suppliers that price by nationality receive it and fall back to their
+  // configured default when it is empty. Mirrors nationality on
+  // POST /client/v1/search.
+  string nationality = 16;
+
+  // The party, one entry per requested room (1..8); index i is "requested
+  // room i" in RatePlan.room_indexes. Empty = `rooms` copies of
+  // {occupancy, children_ages}. When set, occupancy/children_ages/rooms must
+  // be unset or agree with it, else INVALID_ARGUMENT. Mirrors occupancies on
+  // POST /client/v1/search.
+  repeated RoomOccupancy occupancies = 17;
+}
+
+// One requested room: its adults (1..20) and its children's ages (each
+// 0..17, at most 6).
+message RoomOccupancy {
+  int32 adults = 1;
+  repeated int32 children_ages = 2;
+}
+
+// How the server interpreted the destination part of the request.
+message ResolvedDestination {
+  // One of "region", "geo", "property_ids", "text".
+  string kind = 1;
+  // Display label, e.g. "Dubai, United Arab Emirates".
+  string label = 2;
+  // Region id when the destination resolved to a region, otherwise empty.
+  string region_id = 3;
+}
+
+// One facet bucket: a value and how many candidates carry it.
+message FacetValue {
+  // The facet value exactly as it appears on the properties.
+  string value = 1;
+  // Number of candidates carrying the value.
+  int64 count = 2;
+}
+
+// Inclusive numeric range of a facet.
+message FacetRange {
+  // Lowest value present in the candidate set.
+  double min = 1;
+  // Highest value present in the candidate set.
+  double max = 2;
+}
+
+// Distinct values available in the *unfiltered* candidate set, so filter chips
+// built from this can never dead-end.
+message Facets {
+  // Available property amenities with counts.
+  repeated FacetValue amenities = 1;
+  // Available marketing themes with counts.
+  repeated FacetValue themes = 2;
+  // Available property tags with counts.
+  repeated FacetValue tags = 3;
+  // Available supplier categories with counts.
+  repeated FacetValue categories = 4;
+  // Available room tags with counts.
+  repeated FacetValue room_tags = 5;
+  // Nightly-rate range of the candidate set.
+  FacetRange price = 6;
+  // Star-rating range of the candidate set.
+  FacetRange star = 7;
+  // Properties offering at least one rate on each board_type.
+  repeated FacetValue board_types = 8;
+  // Properties offering at least one rate with each refundability.
+  repeated FacetValue refundability = 9;
+}
+
+// How large the bounded candidate pool was for this request.
+//
+// The SQL layer pulls at most `cap` properties for the resolved destination, and
+// filtering, faceting and sorting then run over that pool. `total_matched` is
+// therefore a within-pool count, not a global total, and this block makes that
+// explicit instead of letting the truncation happen silently.
+message CandidateSet {
+  // How many properties were actually pulled and priced.
+  int32 examined = 1;
+  // The pool ceiling for this request: max(500, min(2000, (offset+limit) * 4)).
+  int32 cap = 2;
+  // True when more properties match the destination than were examined - narrow
+  // the destination or add filters rather than assuming the result is complete.
+  bool truncated = 3;
+}
+
+// A bookable rate on a room. `rate_id` is what BookingService.Quote takes.
+message RatePlan {
+  // Our opaque rate id (32 lowercase hex): bound to the calling key and
+  // quotable for 15 minutes after the search. Pass it to BookingService.Quote.
+  string rate_id = 1;
+  // Display name of the rate plan.
+  string name = 2;
+  // True when the supplier marks the rate refundable. Non-refundable rates
+  // can be quoted and booked too; see refundability for the three-way value.
+  bool refundable = 3;
+  // Human readable cancellation policy.
+  string cancellation_policy = 4;
+  // Start of the first cancellation window that costs anything, RFC3339.
+  // Empty when the supplier gave no charging window at search time.
+  string cancel_deadline = 5;
+  // Rate per night excluding taxes and fees.
+  double nightly_rate = 6;
+  // Rate for the whole stay excluding taxes and fees.
+  double total_rate = 7;
+  // 3-letter uppercase currency code.
+  string currency = 8;
+  // Taxes and fees for the whole stay.
+  double taxes_and_fees = 9;
+  // total_rate + taxes_and_fees.
+  double total_with_taxes = 10;
+  // True when breakfast is part of the rate.
+  bool includes_breakfast = 11;
+  // True when wifi is part of the rate.
+  bool includes_wifi = 12;
+  // Normalised board: "RO" room only, "BB" breakfast, "HB" half board,
+  // "FB" full board, "AI" all inclusive; empty when the supplier's board
+  // could not be classified (board_name still carries its wording).
+  string board_type = 13;
+  // Payment model, e.g. "PAY_LATER", "PAY_NOW".
+  string payment_type = 14;
+  // The supplier's own currency/total before conversion into currency.
+  string supplier_currency = 15;
+  double supplier_total_rate = 16;
+  // Deprecated: always equal to rate_id. Kept for wire compatibility.
+  string offer_id = 17;
+  // The supplier's own wording of the board, e.g. "Bed & Breakfast".
+  string board_name = 18;
+  // "refundable", "non_refundable" or "partially_refundable".
+  string refundability = 19;
+  // The supplier's cancellation windows, when it gave them at search time.
+  repeated CancelPenalty cancel_penalties = 20;
+  // The supplier's itemised taxes and fees, when it states them;
+  // taxes_and_fees is then their sum and total_with_taxes is total_rate plus
+  // due_at_property.
+  repeated TaxLine tax_lines = 21;
+  // The part of the taxes and fees not included in total_rate, payable at
+  // the property.
+  double due_at_property = 22;
+  // The supplier's hotel and rate remarks, to show before and after booking.
+  repeated string remarks = 23;
+  // The requested rooms (0-based indexes into the request's party) this rate
+  // prices; nightly_rate/total_rate/taxes are for them together. Empty when
+  // it prices every requested room -- always the case for a single room.
+  repeated int32 room_indexes = 24;
+  // The wording of the rate's default bed option (the first of bed_options);
+  // empty for a rate without bed options. Not the room's catalogue bed_summary.
+  string bed_type = 25;
+  // The bed options of this rate, the default first. Pass an option's rate_id
+  // to a quote to price that bed; empty for a rate without bed options.
+  repeated BedOption bed_options = 26;
+}
+
+// One cancellation window: cancelling between start and end costs amount
+// (in currency), percent of the stay, or nights' worth of the rate.
+message CancelPenalty {
+  // RFC3339.
+  string start = 1;
+  // RFC3339; empty for an open-ended window.
+  string end = 2;
+  double amount = 3;
+  double percent = 4;
+  int32 nights = 5;
+  string currency = 6;
+}
+
+// A room with its bookable rates for the searched dates.
+message RoomAvailability {
+  // Room id.
+  string room_id = 1;
+  // Room name as supplied.
+  string name = 2;
+  // Normalized bed summary, e.g. "1 King Bed".
+  string bed_summary = 3;
+  // Maximum total guests; requested occupancy must not exceed it.
+  int32 max_occupancy = 4;
+  // Derived room category, e.g. "Suite".
+  string room_category = 5;
+  // Room images.
+  repeated Image images = 6;
+  // Room amenities with icon keys.
+  repeated Amenity amenities = 7;
+  // Room tags.
+  repeated string tags = 8;
+  // 1-3 rate plans, always including at least one refundable rate.
+  repeated RatePlan rates = 9;
+}
+
+// A priced property in the search result.
+message PropertyAvailability {
+  // Property id.
+  string property_id = 1;
+  // Property name.
+  string name = 2;
+  // City name.
+  string city = 3;
+  // ISO 3166-1 alpha-2 country code.
+  string country_code = 4;
+  // Street address line.
+  string address = 5;
+  // Star rating, 0-5, halves allowed.
+  double star_rating = 6;
+  // Supplier category name.
+  string category_name = 7;
+  // Primary image URL, convenience duplicate of images[0].url.
+  string image_url = 8;
+  // Up to 6 images (search results are deliberately capped).
+  repeated Image images = 9;
+  // WGS84 latitude.
+  double latitude = 10;
+  // WGS84 longitude.
+  double longitude = 11;
+  // Haversine distance from the `geo` centre in km, rounded to 1 decimal.
+  // Absent for non-geo searches (the REST field is omitted/null).
+  optional double distance_km = 12;
+  // Cheapest nightly rate across all rates of the property.
+  double min_rate_per_night = 13;
+  // Total for the whole stay of the cheapest rate.
+  double total_amount = 14;
+  // 3-letter uppercase currency code.
+  string currency = 15;
+  // True when at least one refundable rate is offered.
+  bool refundable = 16;
+  // Property amenities with icon keys.
+  repeated Amenity amenities = 17;
+  // Marketing themes.
+  repeated string themes = 18;
+  // Property tags.
+  repeated string property_tags = 19;
+  // Union of the room tags of all returned rooms.
+  repeated string room_tags = 20;
+  // Rooms with their rates, deterministically ordered by room_id.
+  repeated RoomAvailability rooms = 21;
+}
+
+// Response for SearchService.Search.
+message SearchResponse {
+  // Always "SUCCESS" on a 2xx/OK result.
+  string status = 1;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 2;
+  // Echo of the resolved check-in date, YYYY-MM-DD.
+  string checkin_date = 3;
+  // Echo of the resolved check-out date, YYYY-MM-DD.
+  string checkout_date = 4;
+  // Number of nights between checkin_date and checkout_date.
+  int32 nights = 5;
+  // Currency all money in this response is expressed in.
+  string currency = 6;
+  // Echo of the requested occupancy.
+  int32 occupancy = 7;
+  // Number of properties matching after filtering, ignoring paging.
+  int32 total_matched = 8;
+  // Number of properties in `properties`.
+  int32 returned = 9;
+  // Effective page size after defaulting/clamping.
+  int32 limit = 10;
+  // Effective offset.
+  int32 offset = 11;
+  // Effective sort order.
+  string sort = 12;
+  // How the destination was interpreted.
+  ResolvedDestination resolved_destination = 13;
+  // Facet counts over the unfiltered candidate set.
+  Facets facets = 14;
+  // How large the bounded candidate pool was; always present.
+  CandidateSet candidate_set = 15;
+  // The page of priced properties.
+  repeated PropertyAvailability properties = 16;
+  // True when at least one supplier failed to answer, so these results are what
+  // the remaining suppliers could price rather than everything available. A
+  // supplier outage degrades a search rather than blanking it, but a client must
+  // be able to tell a degraded answer from a complete one.
+  bool partial_results = 17;
+  // The normalised party, one entry per requested room, when it has more
+  // than one room; empty for a single-room search.
+  repeated RoomOccupancy occupancies = 18;
+}
+
+// One revision of a SearchService.SearchStream.
+//
+// Every revision is a complete, self-consistent answer computed by the server
+// over every supplier offer received so far; an event carries only what
+// changed since the previous event of the same stream. A client never merges
+// rates or rooms itself. The client rule:
+//
+//   1. Keep a map of PropertyAvailability by property_id, empty at the start.
+//   2. For each event, replace or insert every entry of `properties` by its
+//      property_id (an upsert carries the whole hotel, never a fragment), then
+//      delete every id in `removed_property_ids`.
+//   3. The page to show is `ordered_property_ids`, in that order, looked up in
+//      the map. It is always the full page order of this revision.
+//
+// A hotel's price, its rooms and even its content (name, images, address) can
+// change between revisions: the hotel is described by the supplier whose rates
+// make its price, and a later supplier can undercut an earlier one. Any
+// rate_id seen in any revision stays quotable for its normal lifetime (15
+// minutes after the search), so a rate a user picked before a later revision
+// arrived can still be passed to BookingService.Quote.
+//
+// Back-pressure: the search never waits for a slow reader. A revision that is
+// ready while the previous event is still being sent replaces any revision not
+// yet sent, and every event is computed against the last event actually sent,
+// so a slow client receives fewer, larger events. `revision` therefore
+// increases strictly but may skip numbers. The complete event is never dropped.
+message SearchStreamEvent {
+  // Revision number, starting at 1 and strictly increasing within a stream;
+  // numbers may be skipped (see the back-pressure rule above).
+  int32 revision = 1;
+  // True on the last event only. Exactly one complete event ends a
+  // successful stream; a stream that ends without one failed (its status says
+  // why) or was cancelled.
+  bool complete = 2;
+  // While complete is false: true when suppliers are still outstanding. On the
+  // complete event: what SearchResponse.partial_results means (at least one
+  // supplier failed to answer).
+  bool partial_results = 3;
+  // Hotels new on this revision's page or changed since the previous event,
+  // in page order. Each replaces the client's copy of that property_id.
+  repeated PropertyAvailability properties = 4;
+  // Hotels on the previous event's page that are not on this one (a filter or
+  // the page size can push a hotel out as better ones arrive).
+  repeated string removed_property_ids = 5;
+  // This revision's full page, in display order: every property_id the
+  // client should show, sorted as requested.
+  repeated string ordered_property_ids = 6;
+  // Set on the complete event only: the full SearchResponse of the search with
+  // `properties` left empty (the properties are the folded map, ordered by
+  // ordered_property_ids). Its `returned` equals the length of
+  // ordered_property_ids.
+  SearchResponse summary = 7;
+  // Progress: the number of supplier requests this search makes and how many
+  // have finished (answered or failed). Counts never name a supplier.
+  int32 suppliers_total = 8;
+  int32 suppliers_answered = 9;
+  // Number of properties matching after filtering on this revision, ignoring
+  // paging (SearchResponse.total_matched so far).
+  int32 total_matched = 10;
+}

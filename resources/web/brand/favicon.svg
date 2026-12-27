@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="arabiabeds">
+  <!-- arabiabeds tab mark: indigo tile + rose bed glyph, built from the brand
+       primitives of the arabiabeds design system (indigo #312F63, rose #FF5375).
+       Square viewBox so it stays legible at 16px. -->
+  <rect width="64" height="64" rx="14" fill="#312F63"/>
+  <!-- headboard -->
+  <path d="M15 21v22" stroke="#FF5375" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+  <!-- mattress line and foot -->
+  <path d="M15 35h34" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+  <path d="M49 35v8" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+  <!-- pillow -->
+  <rect x="20" y="26" width="13" height="6" rx="3" fill="#FF5375"/>
+</svg>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arabiabeds Retail</title>
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<!-- Brand tokens first: app.css only ever refers to them. -->
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/retail/app.css">
+<!-- app.js's whole static import graph (it has no import() of its own), so the
+     browser fetches every module in parallel instead of discovering them one
+     import level at a time. login.js is not in it. Module URLs stay
+     unversioned (versionAssetRefs). -->
+<link rel="modulepreload" href="/retail/i18n.js">
+<link rel="modulepreload" href="/retail/core.js">
+<link rel="modulepreload" href="/retail/search-ui.js">
+<link rel="modulepreload" href="/retail/search-run.js">
+<link rel="modulepreload" href="/retail/quote-store.js">
+<link rel="modulepreload" href="/retail/bed-choice.js">
+<link rel="modulepreload" href="/retail/change-mode.js">
+<link rel="modulepreload" href="/retail/card-pay.js">
+<link rel="modulepreload" href="/retail/agency-cache.js">
+<link rel="modulepreload" href="/retail/fragments.js">
+<link rel="modulepreload" href="/retail/taxes.js">
+<link rel="modulepreload" href="/retail/page-home.js">
+<link rel="modulepreload" href="/retail/page-search.js">
+<link rel="modulepreload" href="/retail/page-hotel.js">
+<link rel="modulepreload" href="/retail/page-checkout.js">
+<link rel="modulepreload" href="/retail/page-change.js">
+<link rel="modulepreload" href="/retail/page-bookings.js">
+<link rel="modulepreload" href="/retail/page-booking.js">
+<link rel="modulepreload" href="/retail/api-channel.js">
+<link rel="modulepreload" href="/retail/page-api-bookings.js">
+<link rel="modulepreload" href="/retail/page-api-booking.js">
+<link rel="modulepreload" href="/retail/page-finance.js">
+<link rel="modulepreload" href="/retail/page-reports.js">
+<link rel="modulepreload" href="/retail/page-agencies.js">
+<link rel="modulepreload" href="/retail/page-users.js">
+<link rel="modulepreload" href="/retail/page-profile.js">
+</head>
+<body>
+<!-- app.js renders the shell into #app once /retail/v1/me answers; until then
+     a bare spinner, because no dictionary has loaded yet to say anything. -->
+<div id="app" class="r-app"><div class="r-loading"><span class="r-spinner" aria-hidden="true"></span></div></div>
+<script type="module" src="/retail/app.js"></script>
+</body>
+</html>

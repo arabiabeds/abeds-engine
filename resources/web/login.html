@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Filled in at serve time (injectAssetManifest) with `path=hash` pairs for
+     the assets JavaScript fetches by path, so they can be served immutable like
+     the tag-referenced ones. Empty here on purpose: the value must never be
+     hand-maintained. -->
+<meta name="ab-asset-manifest" content="">
+<title>Sign in — arabiabeds Partner Portal</title>
+<meta name="description" content="Sign in to the arabiabeds partner portal to search availability, manage bookings and inspect notifications.">
+<meta name="color-scheme" content="light">
+<!-- brand/favicon.svg currently ships a green "GMX" tile, so the real
+     wordmark is used until a correct arabiabeds mark lands in web/brand/. -->
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<!-- The five brand token files, concatenated by the server in their cascade
+     order (serveBrandTokens). The sources stay separate on disk -- they are a
+     verbatim copy of the design system -- and this is one request instead of
+     five blocking ones in the head. -->
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="ab-login">
+
+  <!-- ── Brand panel ── -->
+  <section class="ab-login-brand">
+    <img class="ab-login-logo" src="/brand/logo-wordmark-white.svg" alt="arabiabeds" width="168" height="38">
+    <div class="ab-stack-4">
+      <p class="ab-eyebrow">Partner platform</p>
+      <p class="ab-login-motto">Bridging the World, Defining the Stay.</p>
+      <p>One operator console for hotel content, live availability, bookings, property messaging and
+        webhook notifications &mdash; on the same API your integration calls.</p>
+    </div>
+    <ul class="ab-login-list">
+      <li class="ab-login-list-item">
+        <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-search"></use></svg>
+        <span>Search up to 250 properties per request with server-side filters and nine sort modes.</span>
+      </li>
+      <li class="ab-login-list-item">
+        <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-message-square"></use></svg>
+        <span>Message properties about an itinerary and keep the whole thread in one place.</span>
+      </li>
+      <li class="ab-login-list-item">
+        <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-webhook"></use></svg>
+        <span>Replay and inspect every push notification, payload and header.</span>
+      </li>
+    </ul>
+    <p class="ab-login-foot">arabiabeds partner platform<span class="ab-dot"></span>Contract v1</p>
+  </section>
+
+  <!-- ── Form panel ── -->
+  <main class="ab-login-form">
+    <div class="ab-login-form-inner">
+      <div class="ab-stack">
+        <h1>Sign in</h1>
+        <p class="ab-body-sm ab-muted">Use the operator account issued to your team.</p>
+      </div>
+
+      <div id="login-error" hidden></div>
+
+      <form id="login-form" method="post" action="/portal/login" class="ab-stack-4" novalidate>
+        <input type="hidden" name="next" id="login-next" value="/">
+        <div class="ab-field">
+          <label for="username">Username</label>
+          <div class="ab-inputwrap">
+            <svg class="ab-i" aria-hidden="true"><use href="#i-user"></use></svg>
+            <input class="ab-input" id="username" name="username" type="text" autocomplete="username"
+                   required autocapitalize="none" spellcheck="false" placeholder="operator">
+          </div>
+        </div>
+        <div class="ab-field">
+          <label for="password">Password</label>
+          <div class="ab-inputwrap">
+            <svg class="ab-i" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <input class="ab-input" id="password" name="password" type="password" autocomplete="current-password"
+                   required placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;">
+          </div>
+        </div>
+        <button class="ab-btn ab-btn--accent ab-btn--lg ab-btn--block" type="submit" id="login-submit">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-log-in"></use></svg>
+          <span>Sign in</span>
+        </button>
+        <p class="ab-hint">
+          Sessions last 12 hours. Building an integration instead? The API is documented at
+          <a href="/dev">/dev</a> and has a public sandbox key.
+        </p>
+      </form>
+    </div>
+  </main>
+</div>
+
+<script src="/login.js"></script>
+</body>
+</html>

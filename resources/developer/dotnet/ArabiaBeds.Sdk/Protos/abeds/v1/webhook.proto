@@ -1,0 +1,71 @@
+// The delivery journal of the caller's own itineraries.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Read access to the stored webhook journal.
+//
+// Note: the inbound webhook endpoints themselves and POST /webhooks/simulate are
+// REST-only by design (they are called by suppliers and by the operator UI, not by
+// partners), so only the list RPC exists here.
+service WebhookService {
+  // Paged listing of received push notifications.
+  // Mirrors GET /client/v1/webhooks/notifications.
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+}
+
+// One received push notification.
+message Notification {
+  // Surrogate id of the stored notification row.
+  string notification_id = 1;
+  // Itinerary the notification refers to, empty when the payload had none.
+  string itinerary_id = 2;
+  // Event type, e.g. "itinerary.supplier.confirm".
+  string event_type = 3;
+  // Which endpoint received it: "prod" or "test".
+  string endpoint = 4;
+  // Processing outcome, e.g. "PROCESSED", "REJECTED", "IGNORED".
+  string status = 5;
+  // Hotel confirmation number extracted from the payload, when present.
+  string property_hcn = 6;
+  // Receipt time, RFC3339 UTC.
+  string created_at = 7;
+  // The verbatim request body as an unparsed JSON string.
+  string raw_payload = 8;
+  // Request headers, multi-valued headers joined with ", ".
+  map<string, string> headers = 9;
+}
+
+// Request for WebhookService.ListNotifications. All filters are AND-combined.
+message ListNotificationsRequest {
+  // Exact event type filter.
+  string event_type = 1;
+  // Exact itinerary id filter.
+  string itinerary_id = 2;
+  // Endpoint filter: "prod" or "test".
+  string endpoint = 3;
+  // Status filter.
+  string status = 4;
+  // Page size; 0 = default 50, clamped to 250.
+  int32 limit = 5;
+  // Zero-based row offset.
+  int32 offset = 6;
+}
+
+// Response for WebhookService.ListNotifications.
+message ListNotificationsResponse {
+  // Total rows matching the filters, ignoring paging.
+  int32 total = 1;
+  // Number of rows in `notifications`.
+  int32 returned = 2;
+  // Effective page size.
+  int32 limit = 3;
+  // Effective offset.
+  int32 offset = 4;
+  // The page of notifications, newest first.
+  repeated Notification notifications = 5;
+}

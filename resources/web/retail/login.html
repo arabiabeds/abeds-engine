@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · arabiabeds Retail</title>
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/retail/app.css">
+</head>
+<body class="r-login-body">
+<!-- Every visible string is filled from the dictionary by login.js
+     (data-i18n); the English text here is only what shows if scripts fail. -->
+<div class="r-login">
+  <section class="r-login-brand">
+    <img class="r-login-logo" src="/brand/logo-wordmark-white.svg" alt="arabiabeds" width="168" height="38">
+    <div>
+      <p class="r-eyebrow r-eyebrow--light" data-i18n="login.eyebrow">Travel agency platform</p>
+      <p class="r-login-motto" data-i18n="login.motto">Bridging the World, Defining the Stay.</p>
+      <p data-i18n="login.blurb">Manage your agency, your sub-agencies and your team in one place.</p>
+    </div>
+  </section>
+
+  <main class="r-login-panel">
+    <div class="r-login-lang" id="lang-slot"></div>
+    <div class="r-login-inner">
+      <h1 data-i18n="login.title">Sign in</h1>
+      <p class="r-muted" data-i18n="login.subtitle">Use the e-mail address and password your agency gave you.</p>
+      <div id="login-error" aria-live="assertive"></div>
+      <form id="login-form" class="r-form" novalidate>
+        <div class="r-field">
+          <label for="email" data-i18n="login.email">E-mail</label>
+          <input class="r-input" id="email" name="email" type="email" autocomplete="username" required
+                 autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="r-field">
+          <label for="password" data-i18n="login.password">Password</label>
+          <input class="r-input" id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="r-btn r-btn--accent r-btn--lg r-btn--block" type="submit" id="login-submit">
+          <svg class="r-i" aria-hidden="true"><use href="/icons.svg#i-log-in"></use></svg>
+          <span data-i18n="login.submit">Sign in</span>
+        </button>
+        <p class="r-hint" data-i18n="login.help">Forgot your password? Ask your agency's administrator to reset it.</p>
+      </form>
+    </div>
+  </main>
+</div>
+<script type="module" src="/retail/login.js"></script>
+</body>
+</html>

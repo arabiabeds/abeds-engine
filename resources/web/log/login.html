@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<!-- Filled in at serve time (injectAssetManifest); never hand-maintained. -->
+<meta name="ab-asset-manifest" content="">
+<title>Sign in - arabiabeds Session log</title>
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<!-- The session log host's sign-in (internal/server/session_log_host.go). The
+     same portal accounts and the same POST /portal/login as the portal; the
+     cookie it sets belongs to this host only. The form ids are login.html's,
+     so the unchanged /login.js drives it: its redirects to /, /admin and
+     /admin/organizations are answered on this host with /admin/sessions. -->
+<div class="ab-login">
+
+  <section class="ab-login-brand">
+    <img class="ab-login-logo" src="/brand/logo-wordmark-white.svg" alt="arabiabeds" width="168" height="38">
+    <div class="ab-stack-4">
+      <p class="ab-eyebrow">Operator tools</p>
+      <p class="ab-login-motto">Session log</p>
+      <p>Every search, quote, booking, cancellation and supplier exchange, step by step.
+        Operator accounts only.</p>
+    </div>
+  </section>
+
+  <main class="ab-login-form">
+    <div class="ab-login-form-inner">
+      <div class="ab-stack">
+        <h1>Sign in</h1>
+        <p class="ab-body-sm ab-muted">Use your operator portal account.</p>
+      </div>
+
+      <div id="login-error" hidden></div>
+
+      <form id="login-form" method="post" action="/portal/login" class="ab-stack-4" novalidate>
+        <input type="hidden" name="next" id="login-next" value="/">
+        <div class="ab-field">
+          <label for="username">Username</label>
+          <div class="ab-inputwrap">
+            <svg class="ab-i" aria-hidden="true"><use href="#i-user"></use></svg>
+            <input class="ab-input" id="username" name="username" type="text" autocomplete="username"
+                   required autocapitalize="none" spellcheck="false" placeholder="operator">
+          </div>
+        </div>
+        <div class="ab-field">
+          <label for="password">Password</label>
+          <div class="ab-inputwrap">
+            <svg class="ab-i" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <input class="ab-input" id="password" name="password" type="password" autocomplete="current-password"
+                   required placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;">
+          </div>
+        </div>
+        <button class="ab-btn ab-btn--accent ab-btn--lg ab-btn--block" type="submit" id="login-submit">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-log-in"></use></svg>
+          <span>Sign in</span>
+        </button>
+        <p class="ab-hint">Sessions last 12 hours.</p>
+      </form>
+    </div>
+  </main>
+</div>
+
+<script src="/login.js"></script>
+</body>
+</html>
