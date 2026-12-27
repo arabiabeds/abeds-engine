@@ -1,0 +1,100 @@
+[workspace]
+members = [
+    "crates/auth",
+    "crates/booking",
+    "crates/content",
+    "crates/db",
+    "crates/foundation",
+    "crates/mapping",
+    "crates/matching",
+    "crates/partner-api",
+    "crates/payments",
+    "crates/photos",
+    "crates/registry",
+    "crates/retail",
+    "crates/salesforce",
+    "crates/search",
+    "crates/sessionlog",
+    "crates/supplier",
+    "crates/webhooks",
+    "parity/listeners",
+    "parity/phase0",
+    "parity/search-memory",
+    "parity/search-time",
+]
+
+[package]
+name = "abeds-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+abeds-auth = { path = "crates/auth" }
+abeds-booking = { path = "crates/booking" }
+abeds-db = { path = "crates/db" }
+abeds-foundation = { path = "crates/foundation" }
+abeds-mapping = { path = "crates/mapping" }
+abeds-partner-api = { path = "crates/partner-api" }
+abeds-payments = { path = "crates/payments" }
+abeds-photos = { path = "crates/photos" }
+abeds-registry = { path = "crates/registry" }
+abeds-retail = { path = "crates/retail" }
+abeds-salesforce = { path = "crates/salesforce" }
+abeds-search = { path = "crates/search" }
+abeds-sessionlog = { path = "crates/sessionlog" }
+abeds-webhooks = { path = "crates/webhooks" }
+async-trait = "0.1"
+axum = "0.8"
+hex = "0.4"
+http-body = "1"
+ipnet = "2"
+jiff = "1"
+laravel-rust = { version = "0.5", features = ["database-postgres", "redis", "sqs"] }
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+# Without float_roundtrip a decimal can be read one bit off, prices included.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+thiserror = "2"
+tikv-jemallocator = "0.6"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "sync"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["compression-gzip"] }
+tracing = "0.1"
+url = "2"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+abeds-supplier = { path = "crates/supplier" }
+base64 = "0.23"
+# Reads the workbooks of the reports back.
+calamine = "0.41"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+regex = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+tonic = "0.14"
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# A sign-in derives a key with 210,000 rounds, which takes seconds without optimization.
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3

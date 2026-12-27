@@ -1,0 +1,14 @@
+# What the image is not made of. The other folders stay: Cargo wants to see every member of the workspace.
+.agents
+.env*
+.git
+.idea
+docs
+node_modules
+parity/goldens
+public
+scripts
+storage
+target
+tests
+crates/*/tests
