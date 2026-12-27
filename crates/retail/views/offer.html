@@ -1,0 +1,16 @@
+{# The e-mail that brings a customer an offer: who sends it, what the agent has to say, and which hotels are in it. The
+   styles stand inline because mail programs drop all others. #}
+<div style="font-family:Arial,sans-serif;color:#1F1F1F;max-width:560px">
+<p style="font-size:20px;font-weight:bold;color:#312F63;margin:0 0 16px">{{ agency }}</p>
+<p>{{ intro }}</p>
+{% if message %}
+<p style="white-space:pre-wrap">{{ message }}</p>
+{% endif %}
+<ul style="padding-left:18px">
+{% for hotel in hotels %}
+<li>{{ hotel }}</li>
+{% endfor %}
+</ul>
+<p>{{ sender }}</p>
+<p style="color:#7B7B88;font-size:12px;margin-top:24px">{{ footer }}</p>
+</div>

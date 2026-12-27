@@ -1,0 +1,12 @@
+Search: the Search screen finds hotels by destination, dates and party; prices shown are what the agent's agency pays unless a markup is applied.
+Booking: choose a rate, review the quote, enter the lead guest and book on credit or by card (card payment appears only when enabled).
+Bookings list: Bookings shows the agency's bookings (a sales agent sees only their own). A booking page shows status, hotel confirmation number (HCN) once the hotel gives one, the cancellation deadline, the voucher and invoices.
+Voucher: download the voucher PDF from the booking page or e-mail it to the guest with "Share voucher".
+Cancellation: Cancel on the booking page shows the refund before confirming. The agency's free-cancellation deadline is earlier than the hotel's, so inside that buffer the agency is refunded by the terms that will apply when the buffer ends: often nothing, sometimes a part. cancellation_preview gives the exact amount; never state a refund without it. Non-refundable rates are never refunded.
+Changes: a booking change books the new stay first and then cancels the old one; the lead guest name can be edited on the booking page.
+Problems with a stay: "Report a problem" on the booking page files a dispute that operations follow up.
+Credit: each agency has a credit limit; Finance shows the limit, what is outstanding and the ledger (finance roles).
+Quotations: Offers builds customer quotations as a PDF that can be e-mailed.
+Sub-agencies: an agency's parent sets its commission and can see its bookings; a sub-agency never sees its parent's price.
+Profile: change password and language on the Profile screen.
+Support tickets: the Help screen opens a ticket to the ArabiaBeds support team; its status is followed there.
