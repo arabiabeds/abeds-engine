@@ -1,0 +1,558 @@
+// Booking lifecycle: quote (price lock), create, list, retrieve, update, cancel.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+import "abeds/v1/common.proto";
+import "abeds/v1/search.proto";
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Booking lifecycle.
+//
+// With a `test` mode credential every write RPC runs the full validation chain
+// against real content and then returns a success payload with `test_mode: true`
+// and `TEST-` prefixed ids, without writing anything.
+service BookingService {
+  // Price-lock / hold a specific rate before booking it.
+  // Mirrors POST /client/v1/bookings/quote.
+  rpc Quote(QuoteRequest) returns (QuoteResponse);
+  // Create a booking. Mirrors POST /client/v1/bookings.
+  rpc Create(CreateBookingRequest) returns (CreateBookingResponse);
+  // Paged booking list. Mirrors GET /client/v1/bookings.
+  rpc List(ListBookingsRequest) returns (ListBookingsResponse);
+  // Retrieve one booking. Mirrors GET /client/v1/bookings/{itinerary_id}.
+  rpc Get(GetBookingRequest) returns (Booking);
+  // Patch guest details / special instructions.
+  // Mirrors PUT /client/v1/bookings/{itinerary_id}.
+  rpc Update(UpdateBookingRequest) returns (UpdateBookingResponse);
+  // Cancel a booking; idempotent. Mirrors DELETE /client/v1/bookings/{itinerary_id}.
+  rpc Cancel(CancelBookingRequest) returns (CancelBookingResponse);
+  // Cancellation cost quote taken before cancelling.
+  // Mirrors GET /client/v1/bookings/{itinerary_id}/cancel-penalties.
+  rpc GetCancelPenalties(GetCancelPenaltiesRequest) returns (CancelPenaltiesResponse);
+  // Operational notes the property published for one itinerary (check-in
+  // instructions, parking info, key codes).
+  // Mirrors GET /client/v1/bookings/{itinerary_id}/notifications.
+  rpc GetNotifications(GetBookingNotificationsRequest) returns (GetBookingNotificationsResponse);
+}
+
+// A stored booking.
+message Booking {
+  // Internal booking id, "ABD-BKG-..." (or "TEST-BKG-..." in test mode).
+  string booking_id = 1;
+  // Supplier itinerary id, 10 digits (or "TEST-<10 digits>" in test mode).
+  string itinerary_id = 2;
+  // Booked property id.
+  string property_id = 3;
+  // Booked property name, denormalized at booking time.
+  string property_name = 4;
+  // Booked room id.
+  string room_id = 5;
+  // Booked room name, denormalized at booking time.
+  string room_name = 6;
+  // Booked rate id.
+  string rate_plan_id = 7;
+  // Check-in date, YYYY-MM-DD.
+  string checkin_date = 8;
+  // Check-out date, YYYY-MM-DD.
+  string checkout_date = 9;
+  // Number of nights.
+  int32 nights = 10;
+  // Guests in the room.
+  int32 occupancy = 11;
+  // "CONFIRMED", "CANCELLED" or "PENDING".
+  string status = 12;
+  // Total charged for the stay, including taxes and fees.
+  double total_amount = 13;
+  // 3-letter uppercase currency code.
+  string currency = 14;
+  // True when the booked rate is refundable. Non-refundable rates are
+  // bookable since 2026-10-05.
+  bool refundable = 15;
+  // Guest identity.
+  Guest guest = 16;
+  // Free-text note passed to the property.
+  string special_instructions = 17;
+  // Hotel confirmation number, filled by the supplier-confirm webhook.
+  string hcn = 18;
+  // Creation time, RFC3339 UTC.
+  string created_at = 19;
+  // Last modification time, RFC3339 UTC.
+  string updated_at = 20;
+  // The supplier's taxes, fees and remarks as stated when the booking was
+  // made; empty for a supplier that stated none.
+  repeated TaxLine tax_lines = 21;
+  double due_at_property = 22;
+  repeated string remarks = 23;
+  // Number of rooms the itinerary books (the requested rooms of the party).
+  int32 room_count = 24;
+  // One entry per requested room, in room-index order; empty on a booking
+  // made before multi-room bookings. room_id, room_name and occupancy above
+  // describe room 0.
+  repeated BookingRoom rooms = 25;
+  // The partner's own reference, as sent on Create; empty when none was.
+  string client_reference = 26;
+  // TotalAmount less the shares (refund plus penalty) of the cancelled rooms,
+  // in the booking currency. Set only when at least one room of the booking is
+  // cancelled; absent otherwise. total_amount itself never changes.
+  optional double active_total_amount = 27;
+  // The supplier's terms links stored with the booking; empty for a supplier
+  // that has none and for a booking made before they were stored.
+  repeated TermsLink terms_links = 28;
+}
+
+// One requested room of a booking.
+message BookingRoom {
+  // 0-based index of the requested room.
+  int32 room_index = 1;
+  string room_id = 2;
+  string room_name = 3;
+  // The rate_id the room was quoted by.
+  string rate_id = 4;
+  // RO, BB, HB, FB or AI when the supplier states it.
+  string board_type = 5;
+  int32 adults = 6;
+  repeated int32 children_ages = 7;
+  // This room's total; 0 when the supplier prices the rooms only together.
+  double total_amount = 8;
+  bool refundable = 9;
+  // "CANCELLED" once this room has been cancelled on its own; empty while the
+  // room is live. Set only on a booking that has a cancelled room.
+  string status = 10;
+  // When the room was cancelled, RFC3339 UTC. Set only for a cancelled room;
+  // empty otherwise.
+  string cancelled_at = 11;
+  // The refund for this room, in the booking currency. Set only for a
+  // cancelled room; absent otherwise.
+  optional double refund_amount = 12;
+  // The cancellation penalty retained for this room, in the booking currency.
+  // Set only for a cancelled room; absent otherwise.
+  optional double penalty_amount = 13;
+  // The bed option booked for this room (a request to the property, not a
+  // guarantee); empty for a rate without bed options and for older bookings.
+  string bed_type = 14;
+}
+
+// One requested room of a quote.
+message QuoteRoom {
+  // 0-based index of the requested room.
+  int32 room_index = 1;
+  string room_id = 2;
+  string room_name = 3;
+  // The rate_id the room is quoted by.
+  string rate_id = 4;
+  string board_type = 5;
+  double nightly_rate = 6;
+  // This room's total; 0 when the supplier prices the rooms only together.
+  double total_rate = 7;
+  bool refundable = 8;
+  // refundable, non_refundable or partially_refundable. refundable=false with
+  // partially_refundable (Expedia) means some nights are never refunded: read
+  // cancel_penalties.
+  string refundability = 9;
+  string cancellation_policy = 10;
+  // RFC3339; empty when the supplier states none.
+  string cancel_deadline = 11;
+  repeated CancelPenalty cancel_penalties = 12;
+  repeated TaxLine tax_lines = 13;
+  repeated string remarks = 14;
+  int32 adults = 15;
+  repeated int32 children_ages = 16;
+  // The bed option quoted for this room; empty for a rate without bed options.
+  string bed_type = 17;
+}
+
+// The named occupants of one requested room.
+message RoomGuests {
+  // 0-based index of the requested room.
+  int32 room_index = 1;
+  // Adults first, then children in the order of the room's children ages.
+  repeated RoomGuest guests = 2;
+}
+
+// One named occupant.
+message RoomGuest {
+  string first_name = 1;
+  string last_name = 2;
+  // Optional honorific (adults only).
+  string title = 3;
+  // Optional, YYYY-MM-DD.
+  string birth_date = 4;
+}
+
+// Request for BookingService.Quote.
+message QuoteRequest {
+  // Optional; must match the search when sent.
+  string property_id = 1;
+  // Optional; must match the search when sent.
+  string room_id = 2;
+  // Required: the rate_id a search returned. Unknown or expired -> NOT_FOUND;
+  // search again. Non-refundable rates are quoted like any other. Every other
+  // field of this request is optional; one that is sent must match the
+  // search (else FAILED_PRECONDITION).
+  string rate_id = 3;
+  // Check-in date, YYYY-MM-DD. Today (UTC) or later.
+  string checkin = 4;
+  // Check-out date, YYYY-MM-DD.
+  string checkout = 5;
+  // Guests in the room.
+  int32 occupancy = 6;
+  // 3-letter uppercase currency code.
+  string currency = 7;
+  // Deprecated: leave empty and send rate_id.
+  string offer_id = 8;
+  // A multi-room selection instead of rate_id: one rate_id per requested
+  // room (or group of rooms), of one supplier at one hotel, covering every
+  // requested room exactly once (else FAILED_PRECONDITION). Send rate_id or
+  // rate_ids, not both.
+  repeated string rate_ids = 9;
+}
+
+// Response for BookingService.Quote: a short lived price lock.
+message QuoteResponse {
+  // Opaque hold token, "HOLD-...", to be passed to Create.
+  string hold_token = 1;
+  // Lifetime of the hold in seconds.
+  int32 expires_in_sec = 2;
+  // Absolute expiry, RFC3339 UTC.
+  string expires_at = 3;
+  // Echo of the priced property.
+  string property_id = 4;
+  // Echo of the priced room.
+  string room_id = 5;
+  // Echo of the priced rate.
+  string rate_id = 6;
+  // Locked nightly rate.
+  double nightly_rate = 7;
+  // Locked total for the stay.
+  double total_rate = 8;
+  // 3-letter uppercase currency code.
+  string currency = 9;
+  // Whether the locked rate is refundable.
+  bool refundable = 10;
+  // Human readable cancellation policy of the locked rate.
+  string cancellation_policy = 11;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 12;
+  // The locked total restated in the request currency; total_rate/currency
+  // above remain what the supplier charges.
+  double display_total_rate = 13;
+  string display_currency = 14;
+  // The supplier's itemised taxes and fees as confirmed at quote time, in
+  // currency; empty when it states none.
+  repeated TaxLine tax_lines = 15;
+  double taxes_and_fees = 16;
+  // The part of the taxes and fees not included in total_rate, payable at
+  // the property; total_with_taxes is total_rate plus it.
+  double due_at_property = 17;
+  double total_with_taxes = 18;
+  // The supplier's hotel and rate remarks, to show before booking.
+  repeated string remarks = 19;
+  // The quote per requested room, in room-index order; one element for a
+  // single room. The fields above describe the whole selection.
+  repeated QuoteRoom rooms = 20;
+  // The prebook token: exactly the value of hold_token, under the primary
+  // name. A prebook is a price and availability check valid for 15 minutes;
+  // it does not block inventory. Pass either name to Create.
+  string prebook_token = 21;
+  // The supplier's terms links for this rate (Expedia: terms and conditions
+  // and agent terms) to show before booking; empty when it has none.
+  repeated TermsLink terms_links = 22;
+  // The bed option this quote was priced for (a request to the property, not
+  // a guarantee); empty for a rate without bed options.
+  string bed_type = 23;
+}
+
+// Request for BookingService.Create.
+//
+// Required: prebook_token (or its alias hold_token) and guest (first_name,
+// last_name, email). The prebook
+// decides what is booked; the stay fields 1..7 are optional and ignored.
+// Any failure leaves nothing persisted.
+message CreateBookingRequest {
+  // Optional and ignored.
+  string property_id = 1;
+  // Optional and ignored.
+  string room_id = 2;
+  // Optional and ignored: the hold_token decides what is booked.
+  string rate_id = 3;
+  // Optional and ignored.
+  string checkin = 4;
+  // Optional and ignored.
+  string checkout = 5;
+  // Optional and ignored.
+  int32 occupancy = 6;
+  // Optional and ignored.
+  string currency = 7;
+  // Required: the one-time hold token Quote returned.
+  string hold_token = 8;
+  // Guest identity. Forced to "Test Test" for test-mode and portal bookings.
+  Guest guest = 9;
+  // Free-text note passed to the property.
+  string special_instructions = 10;
+  // Optional occupants of requested rooms; unnamed occupants are derived.
+  repeated RoomGuests rooms = 11;
+  // Optional partner reference, at most 64 printable characters, unique per
+  // API key. A second Create by the same key with the same reference answers
+  // the first booking instead of booking again; so does re-sending a
+  // hold_token a booking already consumed. A replayed answer carries the
+  // response header metadata "idempotent-replay: true".
+  string client_reference = 12;
+  // The prebook token Quote returned, under its primary name: an
+  // alternative to hold_token (the deprecated alias, kept in v1). When both
+  // are sent they must be equal, else INVALID_ARGUMENT on prebook_token.
+  string prebook_token = 13;
+}
+
+// Response for BookingService.Create.
+message CreateBookingResponse {
+  // Always true on OK.
+  bool success = 1;
+  // True when the call ran with a `test` mode credential and nothing was written.
+  bool test_mode = 2;
+  // Supplier itinerary id, the handle for every later call.
+  string itinerary_id = 3;
+  // Internal booking id.
+  string booking_id = 4;
+  // Booking status, "CONFIRMED" for a successful create.
+  string status = 5;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 6;
+  // The created booking.
+  Booking booking = 7;
+  // Human readable confirmation text.
+  string message = 8;
+}
+
+// Request for BookingService.List. All filters are AND-combined.
+message ListBookingsRequest {
+  // Status filter: "CONFIRMED", "CANCELLED" or "PENDING".
+  string status = 1;
+  // Property id filter.
+  string property_id = 2;
+  // Exact itinerary id filter.
+  string itinerary_id = 3;
+  // Guest e-mail filter.
+  string email = 4;
+  // Lower bound on check-in date, YYYY-MM-DD, inclusive.
+  string checkin_from = 5;
+  // Upper bound on check-in date, YYYY-MM-DD, inclusive.
+  string checkin_to = 6;
+  // Page size; 0 = default 50, clamped to 250.
+  int32 limit = 7;
+  // Zero-based row offset.
+  int32 offset = 8;
+  // Sort order: created_desc (default), created_asc, checkin_asc.
+  string sort = 9;
+  // Exact client_reference filter (the reference sent on Create).
+  string client_reference = 10;
+}
+
+// Response for BookingService.List.
+message ListBookingsResponse {
+  // Total rows matching the filters, ignoring paging.
+  int32 total = 1;
+  // Number of rows in `bookings`.
+  int32 returned = 2;
+  // Effective page size.
+  int32 limit = 3;
+  // Effective offset.
+  int32 offset = 4;
+  // The page of bookings.
+  repeated Booking bookings = 5;
+}
+
+// Request for BookingService.Get.
+message GetBookingRequest {
+  // Supplier itinerary id. In test mode a "TEST-..." id yields a deterministic
+  // synthetic itinerary derived from the id.
+  string itinerary_id = 1;
+}
+
+// Request for BookingService.Update. Absent fields keep their stored value.
+message UpdateBookingRequest {
+  // Itinerary to patch.
+  string itinerary_id = 1;
+  // Guest fields to change. Absent = leave the whole guest record alone.
+  optional GuestPatch guest = 2;
+  // New special instructions. Absent = leave the stored value alone.
+  optional string special_instructions = 3;
+}
+
+// Response for BookingService.Update.
+message UpdateBookingResponse {
+  // Always true on OK.
+  bool success = 1;
+  // True when nothing was written because of a `test` mode credential.
+  bool test_mode = 2;
+  // Echo of the patched itinerary id.
+  string itinerary_id = 3;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 4;
+  // The booking after the patch.
+  Booking booking = 5;
+  // Human readable confirmation text.
+  string message = 6;
+}
+
+// Request for BookingService.Cancel. Cancelling twice is a success.
+message CancelBookingRequest {
+  // Itinerary to cancel.
+  string itinerary_id = 1;
+  // Optional free-text cancellation reason, stored for auditing.
+  string reason = 2;
+  // Optional 0-based indexes of the rooms to cancel, leaving the rest of the
+  // booking live. Empty cancels the whole booking (the previous behaviour).
+  // Mirrors the REST query parameter room_indexes.
+  repeated int32 room_indexes = 3;
+}
+
+// Response for BookingService.Cancel.
+message CancelBookingResponse {
+  // Always true on OK, including for an already-cancelled itinerary.
+  bool success = 1;
+  // True when nothing was written because of a `test` mode credential.
+  bool test_mode = 2;
+  // Echo of the cancelled itinerary id.
+  string itinerary_id = 3;
+  // "CANCELLED", or the booking's remaining status (CONFIRMED/PENDING) after
+  // a partial cancel requested with room_indexes.
+  string status = 4;
+  // Amount refunded to the partner. With room_indexes this covers exactly the
+  // rooms named; without, the whole booking.
+  double refund_amount = 5;
+  // 3-letter uppercase currency code.
+  string currency = 6;
+  // Human readable outcome text.
+  string message = 7;
+  // The cancellation penalty retained, in the booking currency. Set only when
+  // a room selection took the room path or the booking has a cancelled room;
+  // absent otherwise.
+  optional double penalty_amount = 8;
+  // 0-based indexes of the rooms this request cancelled; a room cancelled
+  // before it is listed in rooms with already_cancelled. Set only as for
+  // penalty_amount; empty otherwise.
+  repeated int32 cancelled_room_indexes = 9;
+  // One entry per covered room. Set only as for penalty_amount; empty
+  // otherwise.
+  repeated RoomCancellation rooms = 10;
+  // True when part of the booking is still live after this request.
+  bool partially_cancelled = 11;
+  // Rooms still live after this request. Set only as for penalty_amount;
+  // absent otherwise.
+  optional int32 active_room_count = 12;
+  // Booking total less the cancelled rooms' shares, in the booking currency.
+  // Set only as for penalty_amount; absent otherwise.
+  optional double active_total_amount = 13;
+}
+
+// One room covered by a cancellation request.
+message RoomCancellation {
+  // 0-based index of the room.
+  int32 room_index = 1;
+  // The room's status after the request ("CANCELLED").
+  string status = 2;
+  // Refund for this room, in the booking currency.
+  double refund_amount = 3;
+  // Penalty retained for this room, in the booking currency.
+  double penalty_amount = 4;
+  // True when the room was cancelled before this request.
+  bool already_cancelled = 5;
+  // When the room was cancelled, RFC3339 UTC.
+  string cancelled_at = 6;
+}
+
+// Request for BookingService.GetCancelPenalties.
+message GetCancelPenaltiesRequest {
+  // Itinerary to quote a cancellation for.
+  string itinerary_id = 1;
+  // Optional 0-based indexes of the rooms to quote; empty quotes the whole
+  // booking (the previous behaviour). Mirrors the REST query parameter
+  // room_indexes.
+  repeated int32 room_indexes = 2;
+}
+
+// Response for BookingService.GetCancelPenalties. Field-for-field the REST
+// response of GET /client/v1/bookings/{itinerary_id}/cancel-penalties.
+message CancelPenaltiesResponse {
+  // Echo of the itinerary id.
+  string itinerary_id = 1;
+  // 3-letter uppercase currency code.
+  string currency = 2;
+  // What would be retained if the booking were cancelled now.
+  double penalty_amount = 3;
+  // What would be refunded if the booking were cancelled now.
+  double refund_amount = 4;
+  // True while cancelling is still free of charge, i.e. penalty_amount is 0.
+  bool is_free_cancellation = 5;
+  // Free-cancellation deadline, RFC3339 UTC; empty when not applicable.
+  string cancel_deadline = 6;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 7;
+  // Human readable explanation of the quote.
+  string message = 8;
+  // 0-based indexes of the rooms the quote covers. Set only when a room
+  // selection took the room path; empty otherwise.
+  repeated int32 room_indexes = 9;
+  // One entry per covered room. Set only as for room_indexes; empty
+  // otherwise.
+  repeated RoomPenalty rooms = 10;
+}
+
+// One room covered by a cancellation quote.
+message RoomPenalty {
+  // 0-based index of the room.
+  int32 room_index = 1;
+  // What would be retained for this room, in the booking currency.
+  double penalty_amount = 2;
+  // What would be refunded for this room, in the booking currency.
+  double refund_amount = 3;
+  // True while cancelling this room is free of charge.
+  bool is_free_cancellation = 4;
+  // Free-cancellation deadline of this room, RFC3339 UTC; empty when not
+  // applicable.
+  string cancel_deadline = 5;
+  // True when the room was cancelled before this request.
+  bool already_cancelled = 6;
+}
+
+// Request for BookingService.GetNotifications. The REST endpoint takes no paging
+// parameters - a property publishes a handful of notes per itinerary and the whole
+// set is always returned.
+message GetBookingNotificationsRequest {
+  // Itinerary whose property notifications to read.
+  string itinerary_id = 1;
+}
+
+// One operational note the property published for an itinerary.
+//
+// This is NOT the inbound webhook journal: that lives on
+// WebhookService.ListNotifications as abeds.v1.Notification. These two used to
+// share a message, which made the gRPC answer to GetNotifications differ from the
+// REST answer to the same path; they are deliberately separate types now.
+message PropertyNotification {
+  // Surrogate id of the note.
+  string notification_id = 1;
+  // Kind of note: "CHECKIN_INSTRUCTION", "PARKING_INFO" or "KEY_CODE".
+  string type = 2;
+  // Short headline, e.g. "Check-in instructions".
+  string title = 3;
+  // Body text of the note.
+  string content = 4;
+  // Publication time, RFC3339 UTC.
+  string issued_at = 5;
+}
+
+// Response for BookingService.GetNotifications. Field-for-field the REST response
+// of GET /client/v1/bookings/{itinerary_id}/notifications.
+message GetBookingNotificationsResponse {
+  // Echo of the itinerary id.
+  string itinerary_id = 1;
+  // Server-side handling time in milliseconds.
+  int64 execution_time_ms = 2;
+  // Every note the property published for the itinerary, newest first.
+  repeated PropertyNotification notifications = 3;
+}

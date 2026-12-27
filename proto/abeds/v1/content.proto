@@ -1,0 +1,279 @@
+// Static hotel content: properties, rooms and content counters.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+import "abeds/v1/common.proto";
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Static content lookups. Every RPC requires the section 1.1 `authorization`
+// metadata and is safe to call with a `test` mode credential (reads are real).
+service ContentService {
+  // Paged property search over static content. Mirrors
+  // GET /client/v1/content/properties.
+  rpc ListProperties(ListPropertiesRequest) returns (ListPropertiesResponse);
+  // Full content record for one property. Mirrors
+  // GET /client/v1/content/properties/{property_id}.
+  rpc GetProperty(GetPropertyRequest) returns (PropertyDetail);
+  // Room content for one property. Mirrors
+  // GET /client/v1/content/properties/{property_id}/rooms.
+  rpc ListRooms(ListRoomsRequest) returns (ListRoomsResponse);
+  // Content counters. Mirrors GET /client/v1/stats.
+  rpc GetStats(GetStatsRequest) returns (Stats);
+}
+
+// The list-endpoint projection of a property. Contains no images beyond the
+// hero, no rooms and never the supplier raw payload.
+message PropertySummary {
+  // Property id: a canonical H########## id or a supplier property code.
+  string property_id = 1;
+  // Property name as supplied.
+  string name = 2;
+  // Supplier category id, e.g. "16".
+  string category_id = 3;
+  // Supplier category name, e.g. "Hotel", "Resort".
+  string category_name = 4;
+  // Street address line.
+  string address = 5;
+  // City name.
+  string city = 6;
+  // State / province / region name.
+  string state_province = 7;
+  // Postal code.
+  string postal_code = 8;
+  // ISO 3166-1 alpha-2 country code, uppercase.
+  string country_code = 9;
+  // WGS84 latitude in decimal degrees.
+  double latitude = 10;
+  // WGS84 longitude in decimal degrees.
+  double longitude = 11;
+  // Star rating, 0-5, halves allowed (hence double, e.g. 4.5).
+  double star_rating = 12;
+  // Absolute URL of the primary image, empty when the property has no imagery.
+  string hero_image = 13;
+  // Property phone number.
+  string phone = 14;
+  // Earliest check-in local time, "HH:MM" or a free-text supplier value.
+  string checkin_begin = 15;
+  // Latest check-in local time.
+  string checkin_end = 16;
+  // Check-out local time.
+  string checkout_time = 17;
+  // Hotel chain name, empty for independents.
+  string chain_name = 18;
+  // Hotel brand name, empty for independents.
+  string brand_name = 19;
+}
+
+// Full content record. Fields 1-19 are byte-identical to PropertySummary (the
+// REST contract defines PropertyDetail as "PropertySummary + extras", and the
+// numbering is kept aligned on purpose so the two are trivially convertible).
+message PropertyDetail {
+  // Property id.
+  string property_id = 1;
+  // Property name as supplied.
+  string name = 2;
+  // Supplier category id.
+  string category_id = 3;
+  // Supplier category name.
+  string category_name = 4;
+  // Street address line.
+  string address = 5;
+  // City name.
+  string city = 6;
+  // State / province / region name.
+  string state_province = 7;
+  // Postal code.
+  string postal_code = 8;
+  // ISO 3166-1 alpha-2 country code, uppercase.
+  string country_code = 9;
+  // WGS84 latitude in decimal degrees.
+  double latitude = 10;
+  // WGS84 longitude in decimal degrees.
+  double longitude = 11;
+  // Star rating, 0-5, halves allowed.
+  double star_rating = 12;
+  // Absolute URL of the primary image.
+  string hero_image = 13;
+  // Property phone number.
+  string phone = 14;
+  // Earliest check-in local time.
+  string checkin_begin = 15;
+  // Latest check-in local time.
+  string checkin_end = 16;
+  // Check-out local time.
+  string checkout_time = 17;
+  // Hotel chain name.
+  string chain_name = 18;
+  // Hotel brand name.
+  string brand_name = 19;
+
+  // Every known image of the property, hero first.
+  repeated Image images = 20;
+  // Property-level amenities with icon keys.
+  repeated Amenity amenities = 21;
+  // Marketing themes, e.g. "Beachfront".
+  repeated string themes = 22;
+  // Derived property tags, e.g. "Top Rated".
+  repeated string property_tags = 23;
+  // Room content, deterministically ordered by room_id.
+  repeated RoomDetail rooms = 24;
+  // Check-in instructions as plain text. An Expedia property: what Expedia
+  // sent, newline-separated, empty when it states none. Any other supplier's
+  // property: a generated generic sentence (known leftover); the supplier-stated
+  // text is always checkin.instructions.
+  string checkin_instructions = 25;
+  // Policy texts keyed by policy name, flattened to strings.
+  map<string, string> policies = 26;
+  // Mandatory / optional fee texts keyed by fee name, flattened to strings.
+  map<string, string> fees = 27;
+  // Languages spoken at the property, as supplied.
+  repeated string spoken_languages = 28;
+  // Always absent (the REST field is null). Kept for wire compatibility.
+  optional string catalog_hotel_id = 29;
+  // Server-side handling time of this call in milliseconds.
+  int64 execution_time_ms = 30;
+  // The supplier's own check-in terms. Present on every answer.
+  CheckinTerms checkin = 31;
+  // The supplier's own check-out terms. Present on every answer.
+  CheckoutTerms checkout = 32;
+}
+
+// The supplier's own check-in terms for one property.
+message CheckinTerms {
+  // Earliest check-in local time, as supplied (same as checkin_begin).
+  string begin_time = 1;
+  // Latest check-in local time, as supplied (same as checkin_end).
+  string end_time = 2;
+  // Minimum check-in age in years; 0 when the supplier states none.
+  int32 min_age = 3;
+  // Check-in instructions, one plain-text item per entry; empty when none.
+  repeated string instructions = 4;
+  // Special check-in instructions, one plain-text item per entry; empty when
+  // none. Kept apart from instructions.
+  repeated string special_instructions = 5;
+}
+
+// The supplier's own check-out terms for one property.
+message CheckoutTerms {
+  // Check-out local time, as supplied (same as checkout_time).
+  string time = 1;
+  // Check-out instructions, one plain-text item per entry; empty when none.
+  repeated string instructions = 2;
+}
+
+// Room content record.
+message RoomDetail {
+  // Room id.
+  string room_id = 1;
+  // Room name as supplied, e.g. "Deluxe Double Room, Sea View".
+  string name = 2;
+  // Long-form room description.
+  string overview = 3;
+  // Raw supplier bed-group description.
+  string bed_group = 4;
+  // Normalized bed summary, e.g. "1 King Bed".
+  string bed_summary = 5;
+  // Maximum total guests.
+  int32 max_occupancy = 6;
+  // Maximum adults.
+  int32 max_adults = 7;
+  // Maximum children.
+  int32 max_children = 8;
+  // Room area in square metres, 0 when unknown.
+  double area_sq_m = 9;
+  // Room area in square feet, 0 when unknown.
+  double area_sq_ft = 10;
+  // Derived room category, e.g. "Suite", "Standard".
+  string room_category = 11;
+  // Derived view type, e.g. "Sea View".
+  string view_type = 12;
+  // Derived bathroom type, e.g. "Private".
+  string bathroom_type = 13;
+  // Room-level amenities with icon keys.
+  repeated Amenity amenities = 14;
+  // Derived room tags.
+  repeated string tags = 15;
+  // Room images.
+  repeated Image images = 16;
+}
+
+// Request for ContentService.ListProperties. All filters are AND-combined.
+message ListPropertiesRequest {
+  // Exact property ids to fetch; when set, the other filters are ignored.
+  repeated string ids = 1;
+  // Free-text match over property name / city.
+  string q = 2;
+  // Exact (case-insensitive) city name.
+  string city = 3;
+  // ISO 3166-1 alpha-2 country code.
+  string country_code = 4;
+  // Minimum star rating, inclusive. Absent = no lower bound.
+  optional double star_min = 5;
+  // Maximum star rating, inclusive. Absent = no upper bound.
+  optional double star_max = 6;
+  // Page size; 0 = default 50, values above 250 are clamped to 250.
+  int32 limit = 7;
+  // Zero-based row offset.
+  int32 offset = 8;
+}
+
+// Response for ContentService.ListProperties.
+message ListPropertiesResponse {
+  // Total rows matching the filters, ignoring paging.
+  int32 total = 1;
+  // Number of rows in `properties`.
+  int32 returned = 2;
+  // Effective page size after defaulting/clamping.
+  int32 limit = 3;
+  // Effective offset.
+  int32 offset = 4;
+  // The page of results.
+  repeated PropertySummary properties = 5;
+}
+
+// Request for ContentService.GetProperty.
+message GetPropertyRequest {
+  // Property id. Unknown id -> NOT_FOUND.
+  string property_id = 1;
+}
+
+// Request for ContentService.ListRooms.
+message ListRoomsRequest {
+  // Property id. Unknown id -> NOT_FOUND.
+  string property_id = 1;
+}
+
+// Response for ContentService.ListRooms.
+message ListRoomsResponse {
+  // Echo of the requested property id.
+  string property_id = 1;
+  // Number of rooms known for the property.
+  int32 total = 2;
+  // Number of rooms in `rooms` (equal to total; no paging on this endpoint).
+  int32 returned = 3;
+  // Rooms ordered deterministically by room_id.
+  repeated RoomDetail rooms = 4;
+}
+
+// Request for ContentService.GetStats. Intentionally empty.
+message GetStatsRequest {}
+
+// Content counters, mirroring GET /client/v1/stats.
+message Stats {
+  // Number of properties.
+  int64 total_properties = 1;
+  // Number of rooms.
+  int64 total_rooms = 2;
+  // Number of room tags.
+  int64 total_room_tags = 3;
+  // Number of regions.
+  int64 total_regions = 4;
+  // Always 0; kept for wire compatibility.
+  int64 total_hotel_mappings = 5;
+  // Number of bookings.
+  int64 total_bookings = 6;
+}

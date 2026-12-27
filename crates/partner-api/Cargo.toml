@@ -1,0 +1,46 @@
+[package]
+name = "abeds-partner-api"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+abeds-auth = { path = "../auth" }
+abeds-booking = { path = "../booking" }
+abeds-content = { path = "../content" }
+abeds-db = { path = "../db" }
+abeds-foundation = { path = "../foundation" }
+abeds-search = { path = "../search" }
+abeds-sessionlog = { path = "../sessionlog" }
+abeds-webhooks = { path = "../webhooks" }
+axum = "0.8"
+flate2 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+jiff = "1"
+prost = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", features = ["net"] }
+tonic = { version = "0.14", features = ["gzip"] }
+tonic-prost = "0.14"
+tonic-reflection = "0.14"
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+
+[build-dependencies]
+prost = "0.14"
+protox = "0.9"
+tonic-prost-build = "0.14"
+
+[dev-dependencies]
+abeds-supplier = { path = "../supplier" }
+async-trait = "0.1"
+hex = "0.4"
+laravel-rust = { version = "0.5", default-features = false, features = ["database-postgres", "database-sqlite"] }
+prost-types = "0.14"
+regex = "1"
+sha2 = "0.11"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util"] }
