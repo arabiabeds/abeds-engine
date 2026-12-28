@@ -1,0 +1,17 @@
+# What runs today: everything goes to the Go service, gRPC by its path prefixes.
+http:
+  routers:
+    go-rest:
+      rule: Host(`partner.test`)
+      entryPoints: [websecure]
+      service: go-rest
+      tls: {}
+    go-grpc:
+      rule: Host(`partner.test`) && (PathPrefix(`/abeds.v1.`) || PathPrefix(`/grpc.reflection.`) || PathPrefix(`/grpc.health.`))
+      priority: 200
+      entryPoints: [websecure]
+      service: go-grpc
+      tls: {}
+  services:
+    go-rest: { loadBalancer: { servers: [{ url: "http://host.docker.internal:18201" }] } }
+    go-grpc: { loadBalancer: { servers: [{ url: "h2c://host.docker.internal:18202" }] } }

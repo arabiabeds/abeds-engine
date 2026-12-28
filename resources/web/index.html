@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Filled in at serve time (injectAssetManifest) with `path=hash` pairs for
+     the assets JavaScript fetches by path, so they can be served immutable like
+     the tag-referenced ones. Empty here on purpose: the value must never be
+     hand-maintained. -->
+<meta name="ab-asset-manifest" content="">
+<title>arabiabeds Partner Portal</title>
+<meta name="description" content="Search hotel availability, manage bookings, message properties and inspect webhook notifications on the arabiabeds partner platform.">
+<meta name="color-scheme" content="light">
+<!-- brand/favicon.svg currently ships a green "GMX" tile, so the real
+     wordmark is used until a correct arabiabeds mark lands in web/brand/. -->
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<!-- The five brand token files, concatenated by the server in their cascade
+     order (serveBrandTokens). The sources stay separate on disk -- they are a
+     verbatim copy of the design system -- and this is one request instead of
+     five blocking ones in the head. -->
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<!-- app.js imports core.js, which every other module imports too, so the
+     browser cannot discover it until app.js has been parsed. Preloading it
+     removes one round trip from the critical path; the same holds for the rest
+     of app.js's static import graph (searchform.js sits one level deeper, so it
+     would otherwise cost two). Only the EAGER graph is listed: the admin
+     modules app.js loads with import() must not be preloaded, or a partner who
+     never opens /admin downloads them anyway (e2e/tests/home.spec.ts pins it).
+     These URLs stay unversioned, like every module URL (versionAssetRefs). -->
+<link rel="modulepreload" href="/core.js">
+<link rel="modulepreload" href="/format.js">
+<link rel="modulepreload" href="/ui-overlay.js">
+<link rel="modulepreload" href="/router.js">
+<link rel="modulepreload" href="/searchform.js">
+<link rel="modulepreload" href="/act-as.js">
+<link rel="modulepreload" href="/pages-home.js">
+<link rel="modulepreload" href="/pages-search.js">
+<link rel="modulepreload" href="/pages-property.js">
+<link rel="modulepreload" href="/pages-bookings.js">
+<link rel="modulepreload" href="/pages-webhooks.js">
+</head>
+<body>
+
+<a class="ab-skipnav" href="#main">Skip to content</a>
+
+<div class="ab-shell ab-shell--docked">
+
+  <!-- Docked as a 248px column from 1200px up (collapsible to a 76px icon
+       rail); an off-canvas overlay drawer below that, opened from the top
+       bar's menu button. See .ab-shell--docked in app.css §20. -->
+  <aside class="ab-rail" id="ab-rail" aria-label="Primary navigation">
+    <div class="ab-rail-head">
+      <a href="/" data-link aria-label="arabiabeds partner portal home">
+        <img src="/brand/logo-wordmark-white.svg" alt="arabiabeds" width="150" height="34">
+      </a>
+      <button type="button" class="ab-btn ab-btn--inverse ab-btn--icon ab-btn--sm" id="ab-rail-close" aria-label="Close navigation">
+        <svg class="ab-i" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <p class="ab-rail-motto">Bridging the World,<br>Defining the Stay.</p>
+
+    <nav class="ab-nav" aria-label="Sections">
+      <div class="ab-nav-group">
+        <p class="ab-eyebrow">Book</p>
+        <a class="ab-nav-link" href="/" data-link data-nav="home" data-screen="search">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span>Search</span>
+        </a>
+        <a class="ab-nav-link" href="/bookings" data-link data-nav="bookings" data-screen="bookings">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-receipt"></use></svg>
+          <span>Bookings</span>
+          <span class="ab-nav-count" id="ab-nav-bookings-count"></span>
+        </a>
+        <a class="ab-nav-link" href="/webhooks" data-link data-nav="webhooks" data-screen="webhooks">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-bell"></use></svg>
+          <span>Notifications</span>
+        </a>
+      </div>
+      <!-- Operator tools. The API behind these is mounted on the portal
+           session, never on a partner key (contract §4.10). Every link carries
+           data-screen: app.js keeps only the screens GET /portal/me says this
+           session may open, drops a <details> left with no link, and drops a
+           group left empty. A section's first sub-item is its default tab, so
+           the parent screen is always one click away. -->
+      <div class="ab-nav-group">
+        <p class="ab-eyebrow">Admin</p>
+        <a class="ab-nav-link" href="/admin/organizations" data-link data-nav="admin-organizations" data-screen="admin-organizations">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-layers"></use></svg>
+          <span>Choose organization</span>
+        </a>
+        <a class="ab-nav-link" href="/admin" data-link data-nav="admin" data-screen="admin">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-sliders"></use></svg>
+          <span>Overview</span>
+        </a>
+        <details class="ab-nav-sub">
+          <summary class="ab-nav-toggle">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-layers"></use></svg>
+            <span>Back-Office Ops</span>
+            <svg class="ab-i ab-i--sm ab-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </summary>
+          <div class="ab-nav-sublist">
+            <a class="ab-nav-link" href="/admin/backoffice?tab=overview" data-link data-nav="admin-backoffice" data-tab="overview" data-tab-default data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-activity"></use></svg>
+              <span>Overview &amp; Metrics</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=bookings" data-link data-nav="admin-backoffice" data-tab="bookings" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-receipt"></use></svg>
+              <span>Bookings Explorer</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=messages" data-link data-nav="admin-backoffice" data-tab="messages" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-message-square"></use></svg>
+              <span>Hotel Messaging Hub</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=webhooks" data-link data-nav="admin-backoffice" data-tab="webhooks" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-bell"></use></svg>
+              <span>Webhook &amp; HCN Telemetry</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=disputes" data-link data-nav="admin-backoffice" data-tab="disputes" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-alert-triangle"></use></svg>
+              <span>Price Disputes</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=amendments" data-link data-nav="admin-backoffice" data-tab="amendments" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-shuffle"></use></svg>
+              <span>Amendments</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=change-requests" data-link data-nav="admin-backoffice" data-tab="change-requests" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-pencil"></use></svg>
+              <span>Change Requests</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/backoffice?tab=room-cancellations" data-link data-nav="admin-backoffice" data-tab="room-cancellations" data-screen="admin-backoffice">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-x-circle"></use></svg>
+              <span>Room Cancellations</span>
+            </a>
+          </div>
+        </details>
+        <details class="ab-nav-sub">
+          <summary class="ab-nav-toggle">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-shuffle"></use></svg>
+            <span>Mapping</span>
+            <svg class="ab-i ab-i--sm ab-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </summary>
+          <div class="ab-nav-sublist">
+            <a class="ab-nav-link" href="/admin/mapping?tab=hotels" data-link data-nav="admin-mapping" data-tab="hotels" data-tab-default data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-building"></use></svg>
+              <span>Hotel mappings</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/mapping?tab=rooms" data-link data-nav="admin-mapping" data-tab="rooms" data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-bed"></use></svg>
+              <span>Room mappings</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/mapping?tab=destinations" data-link data-nav="admin-mapping" data-tab="destinations" data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-map-pin"></use></svg>
+              <span>Destinations</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/mapping?tab=taxes" data-link data-nav="admin-mapping" data-tab="taxes" data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-receipt"></use></svg>
+              <span>Tax mappings</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/mapping?tab=review" data-link data-nav="admin-mapping" data-tab="review" data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-eye"></use></svg>
+              <span>Review merges</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/mapping?tab=runs" data-link data-nav="admin-mapping" data-tab="runs" data-screen="admin-mapping">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-activity"></use></svg>
+              <span>Batch runs</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/imports" data-link data-nav="admin-imports" data-screen="admin-imports">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-upload"></use></svg>
+              <span>Bulk Import</span>
+            </a>
+          </div>
+        </details>
+        <a class="ab-nav-link" href="/admin/geography" data-link data-nav="admin-geography" data-screen="admin-geography">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-globe"></use></svg>
+          <span>Geography Mapping</span>
+        </a>
+        <a class="ab-nav-link" href="/admin/suppliers" data-link data-nav="admin-suppliers" data-screen="admin-suppliers">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-package"></use></svg>
+          <span>Suppliers</span>
+        </a>
+        <a class="ab-nav-link" href="/admin/adapters" data-link data-nav="admin-adapters" data-screen="admin-adapters">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-server"></use></svg>
+          <span>Adapters</span>
+        </a>
+        <a class="ab-nav-link" href="/admin/users" data-link data-nav="admin-users" data-screen="admin-users">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-users"></use></svg>
+          <span>Users</span>
+        </a>
+        <a class="ab-nav-link" href="/admin/clients" data-link data-nav="admin-clients" data-screen="admin-clients">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-credit-card"></use></svg>
+          <span>Clients &amp; credit</span>
+        </a>
+        <details class="ab-nav-sub">
+          <summary class="ab-nav-toggle">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-business"></use></svg>
+            <span>Retail</span>
+            <svg class="ab-i ab-i--sm ab-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </summary>
+          <div class="ab-nav-sublist">
+            <a class="ab-nav-link" href="/admin/retail?tab=agencies" data-link data-nav="admin-retail" data-tab="agencies" data-tab-default data-screen="admin-retail">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+              <span>Retail agencies</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/retail?tab=disputes" data-link data-nav="admin-retail" data-tab="disputes" data-screen="admin-retail">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-flag"></use></svg>
+              <span>Retail disputes</span>
+            </a>
+            <a class="ab-nav-link" href="/admin/retail?tab=settings" data-link data-nav="admin-retail" data-tab="settings" data-screen="admin-retail">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-sliders"></use></svg>
+              <span>Retail settings</span>
+            </a>
+          </div>
+        </details>
+        <a class="ab-nav-link" href="/admin/sessions" data-link data-nav="admin-sessions" data-screen="admin-sessions">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-activity"></use></svg>
+          <span>Session log</span>
+        </a>
+      </div>
+
+      <div class="ab-nav-group">
+        <p class="ab-eyebrow">Build</p>
+        <a class="ab-nav-link" href="/dev" data-nav="dev" data-screen="dev">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-code"></use></svg>
+          <span>API docs</span>
+        </a>
+        <a class="ab-nav-link" href="/dev/keys" data-nav="dev-keys" data-screen="dev-keys">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-key"></use></svg>
+          <span>API keys</span>
+        </a>
+        <details class="ab-nav-sub">
+          <summary class="ab-nav-toggle">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-download"></use></svg>
+            <span>Downloads</span>
+            <svg class="ab-i ab-i--sm ab-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </summary>
+          <div class="ab-nav-sublist">
+            <a class="ab-nav-link" href="/dev/postman/collection.json" download data-nav="dev-postman" data-screen="dev">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-json"></use></svg>
+              <span>Postman collection</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/openapi.json" data-nav="dev-openapi" data-screen="dev">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-text"></use></svg>
+              <span>OpenAPI document</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/sdk/dotnet.zip" download data-nav="dev-sdk" data-screen="dev">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-package"></use></svg>
+              <span>.NET SDK</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/proto/abeds-protos.zip" download data-nav="dev-proto" data-screen="dev">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-text"></use></svg>
+              <span>Proto files (.zip)</span>
+            </a>
+          </div>
+        </details>
+      </div>
+    </nav>
+
+    <div class="ab-rail-foot">
+      <div class="ab-account">
+        <span class="ab-avatar" id="ab-avatar" aria-hidden="true">&mdash;</span>
+        <span class="ab-account-id">
+          <span class="ab-account-name" id="ab-account-name">Signed in</span><br>
+          <span class="ab-account-role" id="ab-account-role">Partner portal</span>
+        </span>
+      </div>
+      <form method="post" action="/portal/logout">
+        <button type="submit" class="ab-btn ab-btn--inverse ab-btn--sm ab-btn--block">
+          <svg class="ab-i" aria-hidden="true"><use href="#i-log-out"></use></svg>
+          <span>Sign out</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="ab-scrim" id="ab-scrim"></div>
+
+  <div class="ab-main">
+    <header class="ab-topbar">
+      <button type="button" class="ab-btn ab-btn--ghost ab-btn--icon ab-topbar-menu" id="ab-menu"
+              aria-label="Open navigation" aria-expanded="false" aria-controls="ab-rail">
+        <svg class="ab-i ab-i--lg" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+      <a class="ab-topbar-logo" href="/" data-link aria-label="arabiabeds home">
+        <img src="/brand/logo-wordmark.svg" alt="arabiabeds" width="120" height="26">
+      </a>
+      <nav class="ab-topbar-crumb" id="ab-crumb" aria-label="Breadcrumb"></nav>
+      <div class="ab-topbar-title" id="ab-title"></div>
+    </header>
+
+    <main class="ab-page" id="main" tabindex="-1">
+      <div class="ab-container" id="view"></div>
+    </main>
+
+    <footer class="ab-foot">
+      <span>arabiabeds partner platform</span>
+      <span class="ab-dot"></span>
+      <span>Contract v1</span>
+    </footer>
+  </div>
+</div>
+
+<!-- Dialogs, sheets and the gallery lightbox mount here. -->
+<div id="ab-layer"></div>
+<div class="ab-toasts" id="ab-toasts" role="status" aria-live="polite"></div>
+<!-- Async result counts are announced here (never only visually). -->
+<p class="ab-visually-hidden" id="ab-live" role="status" aria-live="polite"></p>
+
+<noscript>
+  <p style="padding:24px">The partner portal needs JavaScript. The API is documented at <a href="/dev">/dev</a>.</p>
+</noscript>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

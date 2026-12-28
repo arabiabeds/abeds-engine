@@ -1,0 +1,17 @@
+{# Every e-mail to an agency: what happened, the details as a table, and the small print. The styles stand inline because
+   mail programs drop all others. #}
+<div style="font-family:Arial,sans-serif;color:#1F1F1F;max-width:560px">
+<p style="font-size:20px;font-weight:bold;color:#312F63;margin:0 0 16px">arabiabeds</p>
+<p>{{ intro }}</p>
+{% if rows %}
+<table style="border-collapse:collapse;width:100%">
+{% for row in rows %}
+<tr><td style="padding:6px 8px;color:#7B7B88;border-bottom:1px solid #E8E8EC">{{ row.name }}</td><td style="padding:6px 8px;font-weight:bold;border-bottom:1px solid #E8E8EC">{{ row.value }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+{% if notice %}
+<p style="color:#7B7B88;font-size:12px;margin-top:16px">{{ notice }}</p>
+{% endif %}
+<p style="color:#7B7B88;font-size:12px;margin-top:24px">{{ footer }}</p>
+</div>

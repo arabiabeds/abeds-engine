@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Filled in at serve time (injectAssetManifest); never hand-maintained. -->
+<meta name="ab-asset-manifest" content="">
+<title>API keys — ArabiaBeds Partner API</title>
+<meta name="description" content="Your ArabiaBeds Partner API credentials.">
+<link rel="icon" href="/brand/logo-wordmark.svg">
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/dev.css">
+<script src="/dev-sprite.js" defer></script>
+</head>
+<body>
+
+<a class="dev-skip" href="#main">Skip to your API keys</a>
+
+<div class="ab-shell">
+
+  <aside class="ab-rail" id="rail" aria-label="Portal navigation">
+    <div class="ab-rail-head">
+      <img src="/brand/logo-wordmark-white.svg" alt="arabiabeds">
+      <button type="button" class="ab-btn ab-btn--inverse ab-btn--icon ab-btn--sm" id="rail-close" aria-label="Close navigation">
+        <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <p class="ab-rail-motto">Bridging the World, Defining the Stay.</p>
+
+    <nav class="ab-nav" aria-label="Portal sections">
+      <div class="ab-nav-group">
+        <span class="ab-eyebrow">Build</span>
+        <a class="ab-nav-link" href="/dev">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-code"/></svg><span>API docs</span>
+        </a>
+        <a class="ab-nav-link is-active" href="/dev/keys" aria-current="page">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-key"/></svg><span>API keys</span>
+        </a>
+        <details class="ab-nav-sub">
+          <summary class="ab-nav-toggle">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-download"/></svg>
+            <span>Downloads</span>
+            <svg class="ab-i ab-i--sm ab-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+          </summary>
+          <div class="ab-nav-sublist">
+            <a class="ab-nav-link" href="/dev/postman/collection.json" download>
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-json"/></svg><span>Postman collection</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/openapi.json">
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-text"/></svg><span>OpenAPI document</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/sdk/dotnet.zip" download>
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-package"/></svg><span>.NET SDK</span>
+            </a>
+            <a class="ab-nav-link" href="/dev/proto/abeds-protos.zip" download>
+              <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-file-text"/></svg><span>Proto files (.zip)</span>
+            </a>
+          </div>
+        </details>
+      </div>
+    </nav>
+
+    <div class="ab-rail-foot">
+      <div class="ab-account">
+        <span class="ab-avatar" aria-hidden="true" id="account-initial">A</span>
+        <span class="ab-account-id">
+          <span class="ab-account-name" id="account-name">Signed in</span><br>
+          <span class="ab-account-role">Partner developer</span>
+        </span>
+      </div>
+      <form method="post" action="/portal/logout">
+        <button type="submit" class="ab-btn ab-btn--inverse ab-btn--sm">
+          <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-log-out"/></svg><span>Sign out</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+  <div class="ab-scrim" id="scrim"></div>
+
+  <div class="ab-main">
+    <header class="ab-topbar">
+      <button type="button" class="ab-btn ab-btn--ghost ab-btn--icon ab-topbar-menu" id="rail-open"
+              aria-controls="rail" aria-expanded="false" aria-label="Open navigation">
+        <svg class="ab-i ab-i--lg" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+      <a class="ab-topbar-logo" href="/dev" aria-label="ArabiaBeds Partner API documentation">
+        <img src="/brand/logo-wordmark.svg" alt="arabiabeds" width="120" height="26">
+      </a>
+      <span class="ab-topbar-title">API keys</span>
+      <span class="ab-topbar-crumb">
+        <svg class="ab-i" aria-hidden="true"><use href="#i-book-open"/></svg>
+        <span>Build</span>
+        <svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        <span>API keys</span>
+      </span>
+      <div class="ab-topbar-actions">
+        <span class="ab-badge ab-badge--brand"><svg class="ab-i" aria-hidden="true"><use href="#i-hash"/></svg>API v1</span>
+      </div>
+    </header>
+
+    <main class="ab-page" id="main">
+      <div class="ab-container">
+        <div class="dev-doc dev-keys">
+
+          <header class="dev-hero">
+            <h1>Your API keys</h1>
+            <p class="ab-lead">Use these credentials to sign every request (<a href="/dev#auth">how to sign</a>).
+              Your <strong>test</strong> key returns real content and real live availability; quotes and bookings
+              made with it are validated exactly like live ones and answered with <code class="dev-code-inline">TEST-</code>
+              ids, but no hotel is booked and nothing is charged.</p>
+          </header>
+
+          <div id="keys-status" class="ab-alert" role="status">
+            <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-clock"/></svg>
+            <span>Loading your keys…</span>
+          </div>
+
+          <div id="keys-list"></div>
+
+          <section class="dev-sec" aria-labelledby="first-call-h">
+            <div class="ab-sec">
+              <h2 class="ab-sec-title" id="first-call-h">Your first call</h2>
+              <span class="ab-sec-rule"></span>
+            </div>
+            <p class="dev-p">Paste this into a shell. It signs one request with your test key and calls
+              <code class="dev-code-inline">/client/v1/stats</code>.</p>
+            <div class="dev-codeblock">
+              <div class="ab-codebar">
+                <span>Shell</span>
+                <button type="button" class="ab-copybtn" data-copy-from="#code-first-call" aria-label="Copy the first request">
+                  <svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-copy"/></svg><span data-copy-label>Copy</span>
+                </button>
+              </div>
+<pre class="dev-pre" id="code-first-call">Loading…</pre>
+            </div>
+          </section>
+
+          <section class="dev-sec" aria-labelledby="live-h">
+            <div class="ab-sec">
+              <h2 class="ab-sec-title" id="live-h">Going live</h2>
+              <span class="ab-sec-rule"></span>
+            </div>
+            <p class="dev-p">A live key books real rooms and is issued by ArabiaBeds once your integration has been
+              certified on the test key. Contact your ArabiaBeds account manager when you are ready.
+              Keep every secret on your server: never ship it in a browser or a mobile app.</p>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="ab-toasts" id="toasts" aria-hidden="true"></div>
+<p class="ab-visually-hidden" id="dev-live" role="status" aria-live="polite"></p>
+
+<script src="/dev.js"></script>
+<script src="/dev-keys.js"></script>
+</body>
+</html>

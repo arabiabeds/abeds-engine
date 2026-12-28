@@ -1,0 +1,24 @@
+[package]
+name = "abeds-sessionlog"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+abeds-foundation = { path = "../foundation" }
+flate2 = "1"
+hex = "0.4"
+http = "1"
+jiff = "1"
+laravel-rust = { version = "0.5", default-features = false, features = ["database-sqlite"] }
+rand = "0.10"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1", features = ["fs", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+base64 = "0.23"
+tempfile = "3"

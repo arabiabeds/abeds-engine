@@ -1,0 +1,23 @@
+/* DG Agnadeen — arabiabeds brand typeface (Latin + Arabic). SIL OFL.
+   NOTE: only the Regular (400) weight master is available on this machine, so heavier
+   weights are synthesised by the browser from Regular. This mirrors what vcc-share ships.
+   If the Light/Bold/Extrabold/Heavy TTFs become available locally, drop them into
+   brand/fonts/ and add the matching @font-face blocks — no other change is needed.
+   The Regular file is the vendor master extended with the Turkish letters by
+   tools/fonts/agnadeen_turkish.py (the vendor covers printable ASCII only); a new master
+   needs the same script run over it. */
+@font-face{
+  font-family:"DG Agnadeen";
+  src:url("fonts/DGAgnadeen-Regular.ttf") format("truetype");
+  font-weight:100 500;
+  font-style:normal;
+  font-display:swap;
+}
+@font-face{
+  font-family:"DG Agnadeen";
+  src:url("fonts/DGAgnadeen-Regular.ttf") format("truetype");
+  font-weight:600 900;
+  font-style:normal;
+  font-display:swap;
+  /* synthesised bold */
+}

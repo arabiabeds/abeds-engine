@@ -1,0 +1,1 @@
+{"price_check_link":"https://api.ean.com/v3/properties/12345/rooms/201/rates/rate-1?token=t","book_link":"https://api.ean.com/v3/itineraries?token=b","expires_at":"2026-11-10T12:00:00Z","refundable":true,"policy":"Free cancellation","occupancies":["2","2-8,1"]}

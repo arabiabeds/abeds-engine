@@ -1,0 +1,4 @@
+find_bookings {"query": "hotel name, guest name or booking reference (optional)", "status": "confirmed|on_request|cancelled|... (optional)", "from": "YYYY-MM-DD check-in from (optional)", "to": "YYYY-MM-DD check-in to (optional)"} -> up to 8 of the agent's bookings.
+get_booking {"booking_id": number} -> status, hotel, dates, guest, HCN, price the agency pays, cancellation deadline and refundability.
+cancellation_preview {"booking_id": number} -> what cancelling now would refund; read-only, nothing is cancelled.
+credit {} -> the agency's credit limit, outstanding and available amount.

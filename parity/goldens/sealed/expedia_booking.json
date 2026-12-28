@@ -1,0 +1,1 @@
+{"retrieve_link":"https://api.ean.com/v3/itineraries/7?token=r","cancel_link":"https://api.ean.com/v3/itineraries/7/rooms/a?token=c","affiliate_reference_id":"6b1f-key","email":"booking@arabiabeds.com","cancel_links":["https://api.ean.com/v3/itineraries/7/rooms/a?token=c","https://api.ean.com/v3/itineraries/7/rooms/b?token=c"]}

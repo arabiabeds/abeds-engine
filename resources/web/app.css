@@ -1,0 +1,2671 @@
+/* ============================================================================
+   arabiabeds partner portal — application stylesheet
+   ----------------------------------------------------------------------------
+   Depends on brand/tokens-*.css (loaded first). Never hardcode a colour, radius,
+   shadow or duration that a token already covers.
+
+   Structure
+     01  Primitives & utilities
+     02  App shell (rail, top bar, page)
+     03  Section headers (the house device: eyebrow + rule)
+     04  Buttons
+     05  Form controls
+     06  Badges, pills, chips, tags, stars
+     07  Cards, panels, alerts, KPIs
+     08  Data strip (segmented itinerary/summary readout)
+     09  Tables
+     10  Result / room rows
+     11  Search form & autocomplete
+     12  Filters (rail + sheet)
+     13  Gallery & lightbox
+     14  Property detail
+     15  Bookings & messaging
+     16  Webhooks & JSON viewer
+     17  Dialogs, sheets, toasts
+     18  Skeletons, empty & error states
+     19  Login
+     20  Responsive escalation
+     25  Back-office
+     26  Mapping workbench
+   ========================================================================== */
+
+/* ==========================================================================
+   00  Density layer — the operator scale
+   --------------------------------------------------------------------------
+   The brand token files are extracted verbatim from the design system and are
+   calibrated for marketing surfaces: a 16px base, a 24px gutter and 40px
+   controls. This portal is a working tool -- a results list, a filter rail, a
+   room table, a documentation column -- where that scale wastes roughly a third
+   of the viewport and forces the side rails off screen.
+
+   So the scale is re-pitched here rather than in brand/, which stays a faithful
+   copy: one step down on type (14px base, same 1.25 ratio), spacing and page
+   padding tightened by about a quarter, and explicit control-height tokens so
+   buttons and inputs shrink with the rest instead of staying 44px islands.
+   Ratios, hierarchy and the type roles are unchanged, so nothing in BRAND.md
+   about weight, colour or anatomy is affected -- only how much room it takes.
+
+   Every page in web/ loads app.css, so this covers the portal, /login and /dev.
+   ========================================================================== */
+:root {
+  /* Type — 14px base (design system: 16px). Body sizes are one step down; the
+     display sizes above --fs-md are pulled down harder than the ratio would
+     give, because on a working screen an oversized heading costs a row of the
+     table under it and buys nothing. A page title at 21px still outranks the
+     14px body by a clear step. */
+  --fs-3xs: 11px; --fs-2xs: 12px; --fs-xs: 12px;  --fs-sm: 13px;  --fs-base: 14px;
+  --fs-md: 15px;  --fs-lg: 16px;  --fs-xl: 18px;  --fs-2xl: 21px; --fs-3xl: 25px;
+  --fs-4xl: 30px; --fs-5xl: 38px; --fs-6xl: 46px; --fs-7xl: 58px;
+
+  /* A page subtitle is not a headline: at the design system's --fs-lg it read
+     as a second title stacked under the first. Light weight at body size still
+     separates it from body copy. */
+  --type-lead: var(--fw-light) var(--fs-base)/var(--lh-body) var(--font-body);
+
+  /* Body copy in a dense table reads better slightly tighter. */
+  --lh-body: 1.5;
+  --lh-relaxed: 1.6;
+
+  /* Spacing — ~0.75x the design-system ramp. --space-1 is left at 4px: it is
+     the optical-alignment step, and 3px would round unevenly against borders. */
+  --space-1: 4px;   --space-2: 6px;   --space-3: 9px;   --space-4: 12px;
+  --space-5: 15px;  --space-6: 18px;  --space-7: 24px;  --space-8: 30px;
+  --space-9: 36px;  --space-10: 46px; --space-11: 56px; --space-12: 68px;
+  --space-13: 88px;
+
+  --gutter-tight: 10px; --gutter: 18px; --gutter-loose: 28px;
+  --page-pad-sm: 14px;  --page-pad: 26px; --page-pad-lg: 40px;
+
+  /* Slightly tighter corners read as denser at the same padding. */
+  --radius-lg: 12px; --radius-xl: 16px; --radius-2xl: 22px;
+
+  /* Control heights. Named tokens rather than literals so the whole control
+     family scales together; 34px still clears the 24px pointer target with
+     room to spare, and 30px inputs keep the 16px iOS font floor via --fs-sm. */
+  --control-h: 34px;
+  --control-h-sm: 28px;
+  --control-h-lg: 40px;
+  --control-h-input: 36px;
+
+  /* The rose button's label. White on rose-500 is 3.1:1, which WCAG AA accepts
+     only for large text: bold from 18.66px. The rose itself is the brand's. */
+  --fs-cta: 19px;
+
+  /* Contrast: the design system's muted and subtle greys, control outline and
+     focus ring sit under WCAG AA on white. Same hues, one step darker. */
+  --text-muted: var(--neutral-600);
+  --text-subtle: color-mix(in srgb, var(--neutral-500) 70%, var(--neutral-600));
+  --border-control: color-mix(in srgb, var(--neutral-400) 40%, var(--neutral-500));
+  --focus-ring: var(--rose-600);
+
+  /* Chrome heights, also used as the offset of every sticky rail. */
+  --topbar-h: 50px;
+  --topbar-h-lg: 54px;
+  /* Sticky panels start below the top bar and get the rest of the viewport. */
+  --sticky-top: calc(var(--topbar-h-lg) + var(--space-4));
+}
+
+/* Fingers, not a pointer: every control reaches 44px. */
+@media (max-width: 639px), (pointer: coarse) {
+  :root { --control-h: 44px; --control-h-sm: 44px; --control-h-lg: 48px; --control-h-input: 44px; }
+}
+
+/* ==========================================================================
+   01  Primitives & utilities
+   ========================================================================== */
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: var(--surface-sunken);
+  /* NB: no `overflow-x: hidden` here. It turns <body> into the sticky
+     containing block, which silently breaks every `position: sticky` on the
+     page (nav rail, top bar, filter rail). Overflow is prevented at the source
+     instead: min-width:0 on flex/grid children, and wide content (tables, JSON,
+     code) scrolls inside its own container. */
+}
+
+/* Everything the app renders lives inside a flow that must never push the page
+   sideways; wide content scrolls inside its own container instead. */
+img, svg, video { max-width: 100%; }
+
+::selection { background: var(--rose-100); color: var(--text-strong); }
+
+.ab-visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+[hidden] { display: none !important; }
+
+/* Icons ------------------------------------------------------------------- */
+.ab-i {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  display: inline-block; vertical-align: -0.18em;
+  pointer-events: none;
+}
+.ab-i--sm { width: 14px; height: 14px; }
+.ab-i--md { width: 18px; height: 18px; }
+.ab-i--lg { width: 20px; height: 20px; }
+.ab-i--xl { width: 24px; height: 24px; }
+.ab-i--xxl { width: 34px; height: 34px; }
+
+/* Type utilities ---------------------------------------------------------- */
+.ab-eyebrow {
+  font: var(--type-eyebrow);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-caps);
+  color: var(--text-muted);
+}
+.ab-caption { font: var(--type-caption); color: var(--text-muted); }
+.ab-label   { font: var(--type-label); color: var(--text-strong); }
+.ab-lead    { font: var(--type-lead); color: var(--text-body); }
+/* A heading with a leading icon (card/section titles that pair one). */
+.ab-heading-icon { display: flex; align-items: center; gap: var(--space-2); }
+.ab-body    { font: var(--type-body); color: var(--text-body); }
+.ab-body-sm { font: var(--type-body-sm); color: var(--text-body); }
+.ab-muted   { color: var(--text-muted); }
+.ab-strong  { color: var(--text-strong); }
+.ab-danger  { color: var(--danger-700); }
+.ab-success { color: var(--success-700); }
+.ab-warning { color: var(--warning-700); }
+.ab-text-brand { color: var(--brand); }
+.ab-num     { font-variant-numeric: tabular-nums; }
+.ab-mono    { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.ab-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ab-clamp-2 {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ab-clamp-3 {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Layout helpers ---------------------------------------------------------- */
+.ab-stack   { display: flex; flex-direction: column; gap: var(--space-3); }
+.ab-stack-1 { display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-stack-2 { display: flex; flex-direction: column; gap: var(--space-2); }
+.ab-stack-3 { display: flex; flex-direction: column; gap: var(--space-3); }
+.ab-stack-4 { display: flex; flex-direction: column; gap: var(--space-4); }
+.ab-stack-6 { display: flex; flex-direction: column; gap: var(--space-6); }
+.ab-inline  { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ab-inline-3 { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.ab-inline--start { align-items: flex-start; }
+.ab-inline--tight { gap: var(--space-1); }
+.ab-wrap    { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.ab-spread  { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.ab-grow    { flex: 1 1 auto; min-width: 0; }
+.ab-items-end { align-items: flex-end; }
+.ab-mt-3 { margin-top: var(--space-3); }
+.ab-mb-3 { margin-bottom: var(--space-3); }
+.ab-rule    { height: var(--border-w-hair); background: var(--border-subtle); border: 0; margin: 0; }
+
+/* ==========================================================================
+   02  App shell
+   ========================================================================== */
+
+/* The rail is a docked 248px column from 1200px up (collapsible to a 76px
+   icon rail, .ab-shell--docked.is-railmin — see §20), an off-canvas overlay
+   drawer below that. .ab-shell--docked scopes the docked rules to index.html;
+   /dev keeps the drawer at every width because it already spends 248px on its
+   own table of contents. */
+.ab-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* --- Top bar — the only persistent chrome -------------------------------- */
+.ab-topbar {
+  position: sticky; top: 0; z-index: 60;
+  display: flex; align-items: center; gap: var(--space-3);
+  height: var(--topbar-h); padding: 0 var(--page-pad-sm);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: var(--border-w-hair) solid rgba(49, 47, 99, 0.08);
+  box-shadow: 0 1px 3px rgba(31, 31, 31, 0.04);
+}
+.ab-topbar-menu { flex: 0 0 auto; }
+/* The wordmark never shrinks — BRAND §5 puts its floor at 104px, and a flex
+   item that squeezes it below that is exactly the distortion §5 forbids. On the
+   narrowest screens the page title yields to it instead. */
+.ab-topbar-logo { display: flex; align-items: center; flex: 0 0 auto; }
+.ab-topbar-logo img { height: 22px; width: auto; display: block; }
+.ab-topbar-title {
+  display: none;
+  font: var(--fw-bold) var(--fs-md)/1.2 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ab-topbar-crumb { display: none; }
+.ab-topbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+
+/* --- Navigation drawer ---------------------------------------------------
+   Off-canvas at every width. `visibility` is animated alongside the transform
+   so the closed drawer is not a tab stop sitting invisibly over the page. */
+.ab-rail {
+  position: fixed; inset: 0 auto 0 0; z-index: 90;
+  width: 244px; max-width: 86vw;
+  display: flex; flex-direction: column;
+  background: var(--surface-inverse-deep);
+  color: var(--indigo-100);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--dur-slow) var(--ease-out),
+              visibility 0s linear var(--dur-slow);
+}
+.ab-rail.is-open {
+  transform: none; visibility: visible; transition-delay: 0s;
+  box-shadow: var(--shadow-xl);
+}
+.ab-rail-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-4);
+}
+.ab-rail-head img { width: 132px; height: auto; display: block; }
+/* Any stray mark image stays hidden: the wordmark is the only lockup used. */
+.ab-rail-head .ab-rail-mark { display: none; }
+.ab-rail-motto {
+  padding: 0 var(--space-5) var(--space-5);
+  font: var(--type-caption); color: var(--indigo-300);
+  letter-spacing: var(--ls-wide);
+}
+/* The links scroll; the wordmark above and the account below stay. The sticky
+   fade at the foot says there is more under it, and is blank space at the end. */
+.ab-nav {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--indigo-500) transparent;
+  padding: 0 var(--space-3); display: flex; flex-direction: column; gap: var(--space-5);
+}
+.ab-nav > * { flex: 0 0 auto; }
+.ab-nav::after {
+  content: ""; position: sticky; bottom: 0; flex: 0 0 28px; pointer-events: none;
+  background: linear-gradient(transparent, var(--surface-inverse-deep));
+}
+.ab-nav-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-nav-group > .ab-eyebrow {
+  color: var(--indigo-300); padding: 0 var(--space-3) var(--space-2);
+}
+.ab-nav-link {
+  position: relative;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--indigo-100);
+  font: var(--type-label); text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ab-nav-link:hover { background: rgba(255, 255, 255, .07); color: var(--neutral-0); }
+.ab-nav-link.is-active {
+  background: rgba(255, 255, 255, .1); color: var(--neutral-0);
+}
+/* The one persistent rose accent in the chrome: the active-view indicator. */
+.ab-nav-link.is-active::before {
+  content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: var(--border-w-thick); height: 22px; border-radius: var(--radius-pill);
+  background: var(--brand-accent);
+}
+.ab-nav-count {
+  margin-left: auto; font: var(--type-caption); font-variant-numeric: tabular-nums;
+  color: var(--indigo-200);
+}
+/* --- Nested nav sections -------------------------------------------------
+   <details> is the native disclosure: no JS toggle, keyboard and screen-reader
+   behaviour for free, and /dev's table of contents already uses it. The
+   summary is NOT an .ab-nav-link on purpose -- the entitlement filter and the
+   close-on-navigate handler both key on that class. */
+.ab-nav-sub > summary { list-style: none; cursor: pointer; }
+.ab-nav-sub > summary::-webkit-details-marker { display: none; }
+.ab-nav-toggle {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--indigo-100);
+  font: var(--type-label);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ab-nav-toggle:hover { background: rgba(255, 255, 255, .07); color: var(--neutral-0); }
+.ab-nav-chevron { margin-left: auto; transition: transform var(--dur-fast) var(--ease-out); }
+.ab-nav-sub[open] > summary .ab-nav-chevron { transform: rotate(90deg); }
+.ab-nav-sublist {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding-left: var(--space-5);
+}
+.ab-nav-sublist .ab-nav-link { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.ab-rail-foot {
+  flex: 0 0 auto; margin-top: auto; padding: var(--space-4) var(--space-5) var(--space-6);
+  border-top: var(--border-w-hair) solid rgba(255, 255, 255, .12);
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.ab-account { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.ab-avatar {
+  width: 30px; height: 30px; border-radius: var(--radius-pill); flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: var(--indigo-500); color: var(--neutral-0);
+  font: var(--fw-bold) var(--fs-sm)/1 var(--font-display);
+}
+.ab-account-name { color: var(--neutral-0); font: var(--type-label); }
+.ab-account-role { color: var(--indigo-300); font: var(--type-caption); }
+
+.ab-scrim {
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(20, 19, 42, .5);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.ab-scrim.is-open { opacity: 1; pointer-events: auto; }
+
+/* --- Page --------------------------------------------------------------- */
+.ab-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.ab-page {
+  flex: 1 1 auto;
+  padding: var(--space-6) var(--page-pad-sm) var(--space-11);
+  min-width: 0;
+}
+.ab-container { max-width: var(--container-xl); margin: 0 auto; min-width: 0; }
+.ab-container--md { max-width: var(--container-md); }
+.ab-container--sm { max-width: var(--container-sm); }
+
+.ab-foot {
+  margin-top: auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--page-pad-sm);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  background: var(--surface-page);
+  font: var(--type-caption); color: var(--text-muted);
+}
+
+.ab-pagehead { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-5); }
+.ab-pagehead h1 { font: var(--type-h2); letter-spacing: var(--ls-tight); color: var(--text-strong); }
+.ab-pagehead-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.ab-pagehead-row--center { align-items: center; }
+.ab-pagehead-row--top { align-items: flex-start; }
+.ab-pagehead-id { min-width: 0; }
+.ab-pagehead-lead { max-width: 68ch; }
+
+/* ==========================================================================
+   03  Section headers — eyebrow + hairline rule that runs to the edge.
+   This is the house structural device; it marks every section on every screen.
+   ========================================================================== */
+
+.ab-sec {
+  display: flex; align-items: center; gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.ab-sec > .ab-sec-title {
+  font: var(--type-eyebrow); text-transform: uppercase;
+  letter-spacing: var(--ls-caps); color: var(--text-muted);
+  flex: 0 0 auto;
+}
+.ab-sec > .ab-sec-rule { flex: 1 1 auto; height: var(--border-w-hair); background: var(--border-subtle); }
+.ab-sec > .ab-sec-aside {
+  flex: 0 0 auto; font: var(--type-caption); color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ab-sec--tight { margin-bottom: var(--space-3); }
+
+/* A section drawn as its own block: a bordered panel whose head is a tinted
+   band with a real title, for dialogs that stack several unrelated parts (the
+   retail agency dialog: details, tree, users, ledger). */
+.ab-rd-section {
+  border: var(--border-w-hair) solid var(--border-default); border-radius: var(--radius-lg);
+  background: var(--surface-card); overflow: hidden;
+}
+.ab-rd-section + .ab-rd-section { margin-top: var(--space-5); }
+.ab-rd-body { padding: var(--space-4); }
+
+/* The client ↔ retail agency link (client-retail-link.js): the link line in
+   the clients and agencies tables, and the link dialog's choice rows and
+   two-column preview (one column on a phone). */
+.ab-rl-cell {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  margin-top: 2px; font-weight: normal; min-width: 0; overflow-wrap: anywhere;
+}
+span.ab-rl-cell { display: inline-flex; margin-top: 0; justify-content: flex-end; }
+.ab-rl-list { display: grid; gap: var(--space-1); }
+.ab-rl-option {
+  padding: var(--space-3); border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.ab-rl-option:has(input:checked) { border-color: var(--brand); background: var(--surface-tint); }
+.ab-rl-option.is-disabled { cursor: not-allowed; background: var(--surface-sunken); }
+.ab-rl-option.is-disabled input { cursor: not-allowed; }
+.ab-rl-option-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ab-rl-why { color: var(--warning-700); }
+.ab-rl-grid {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.ab-rl-dialog .ab-kv-k { flex: 0 1 auto; }
+.ab-rl-split .ab-kv-k { flex: 0 1 auto; }
+.ab-rl-split { padding-top: var(--space-3); border-top: var(--border-w-hair) solid var(--border-subtle); }
+.ab-sec--band {
+  margin: 0; padding: var(--space-3) var(--space-4); min-height: 52px;
+  background: var(--surface-tint); border-bottom: var(--border-w-hair) solid var(--border-default);
+}
+.ab-sec--band > .ab-sec-title {
+  font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display);
+  text-transform: none; letter-spacing: 0; color: var(--text-strong);
+}
+.ab-sec--band > .ab-sec-rule { background: transparent; }
+
+/* Below 480px the aside can carry a whole segmented control plus a count
+   (e.g. the property page's "Rooms and rates" header), and .ab-sec-aside's
+   flex: 0 0 auto never shrinks -- it would rather overflow than wrap. Let it
+   drop to its own full-width row instead. */
+@media (max-width: 479px) {
+  .ab-sec { flex-wrap: wrap; row-gap: var(--space-2); }
+  .ab-sec > .ab-sec-rule { flex-basis: 100%; height: 0; order: 1; }
+  .ab-sec > .ab-sec-aside { flex: 1 1 100%; order: 2; }
+}
+
+/* ==========================================================================
+   04  Buttons
+   ========================================================================== */
+
+.ab-btn {
+  --btn-bg: var(--surface-card);
+  --btn-fg: var(--text-strong);
+  --btn-bd: var(--border-default);
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4); min-height: var(--control-h);
+  border: var(--border-w) solid var(--btn-bd);
+  border-radius: var(--radius-md);
+  background: var(--btn-bg); color: var(--btn-fg);
+  font: var(--type-label); text-align: center; text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+/* The variable, not `background`: a filled variant sets its own --btn-bg on
+   hover, and a background here would paint white labels on grey. */
+@media (hover: hover) {
+  .ab-btn:hover { --btn-bg: var(--neutral-100); }
+}
+.ab-btn:active { transform: translateY(1px); }
+.ab-btn[disabled], .ab-btn[aria-disabled="true"] {
+  opacity: .55; cursor: not-allowed; transform: none;
+}
+
+/* Rose — the single primary action of the current view. Never more than one. */
+.ab-btn--accent {
+  --btn-bg: var(--brand-accent); --btn-fg: var(--text-on-brand); --btn-bd: var(--brand-accent);
+  box-shadow: 0 2px 8px rgba(255, 83, 117, 0.3);
+}
+.ab-btn--accent:hover {
+  --btn-bg: var(--brand-accent-hover); --btn-bd: var(--brand-accent-hover);
+  box-shadow: var(--shadow-accent);
+  transform: translateY(-1px);
+}
+.ab-btn--accent:active {
+  --btn-bg: var(--brand-accent-press); --btn-bd: var(--brand-accent-press);
+  transform: translateY(0);
+}
+
+/* Indigo — every other affirmative action, including repeated row CTAs. */
+.ab-btn--brand {
+  --btn-bg: var(--brand); --btn-fg: var(--text-on-brand); --btn-bd: var(--brand);
+}
+.ab-btn--brand:hover { --btn-bg: var(--indigo-700); --btn-bd: var(--indigo-700); }
+.ab-btn--outline { --btn-bg: transparent; --btn-fg: var(--text-strong); --btn-bd: var(--border-default); }
+.ab-btn--outline:hover { --btn-bd: var(--border-brand); background: var(--surface-tint); }
+.ab-btn--ghost { --btn-bg: transparent; --btn-bd: transparent; --btn-fg: var(--text-muted); }
+.ab-btn--ghost:hover { --btn-fg: var(--text-strong); background: var(--neutral-100); }
+.ab-btn--danger { --btn-bg: transparent; --btn-fg: var(--danger-700); --btn-bd: var(--danger-500); }
+.ab-btn--danger:hover { background: var(--danger-100); }
+.ab-btn--inverse {
+  --btn-bg: transparent; --btn-fg: var(--neutral-0); --btn-bd: rgba(255,255,255,.45);
+}
+.ab-btn--inverse:hover { background: rgba(255,255,255,.12); --btn-bd: var(--neutral-0); }
+.ab-btn--onlight-inverse {
+  --btn-bg: var(--neutral-0); --btn-fg: var(--indigo-700); --btn-bd: var(--neutral-0);
+}
+.ab-btn--onlight-inverse:hover { background: var(--indigo-50); }
+
+.ab-btn--sm { min-height: var(--control-h-sm); padding: 0 var(--space-3); font: var(--fw-bold) var(--fs-xs)/1.2 var(--font-display); }
+.ab-btn--lg { min-height: var(--control-h-lg); padding: 0 var(--space-6); font: var(--fw-bold) var(--fs-base)/1.2 var(--font-display); }
+.ab-btn.ab-btn--accent { font: var(--fw-bold) var(--fs-cta)/1.2 var(--font-display); }
+.ab-btn--block { width: 100%; }
+.ab-btn--icon { padding: 0; width: var(--control-h); min-height: var(--control-h); }
+.ab-btn--icon.ab-btn--sm { width: var(--control-h-sm); min-height: var(--control-h-sm); }
+
+.ab-btnrow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ab-btnrow--push { margin-top: auto; }
+.ab-btnrow--end { justify-content: flex-end; }
+
+/* A button inside a sentence. */
+.ab-textbtn {
+  appearance: none; padding: var(--space-1) 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-weight: var(--fw-bold); color: var(--text-strong);
+  text-decoration: underline; text-underline-offset: .18em;
+}
+
+/* A link that behaves like inline navigation, not a rose link. */
+.ab-plainlink {
+  color: var(--text-strong); text-decoration: none;
+  border-bottom: var(--border-w-hair) solid var(--border-default);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.ab-plainlink:hover { color: var(--text-strong); border-bottom-color: var(--border-brand); }
+
+/* ==========================================================================
+   05  Form controls
+   ========================================================================== */
+
+.ab-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ab-field > label, .ab-field-label {
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--text-muted);
+}
+.ab-input, .ab-select, .ab-textarea {
+  width: 100%; min-width: 0;
+  padding: 0 var(--space-3); min-height: var(--control-h-input);
+  border: var(--border-w) solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--surface-page);
+  color: var(--text-body);
+  font: var(--type-body);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.ab-textarea { padding: var(--space-3); min-height: 72px; resize: vertical; line-height: var(--lh-body); }
+.ab-input:hover, .ab-select:hover, .ab-textarea:hover { border-color: var(--neutral-600); }
+.ab-input:focus, .ab-select:focus, .ab-textarea:focus {
+  outline: none; border-color: var(--border-brand);
+  box-shadow: 0 0 0 3px var(--indigo-100);
+}
+.ab-input::placeholder, .ab-textarea::placeholder { color: var(--text-subtle); }
+.ab-input[readonly], .ab-input:disabled, .ab-select:disabled, .ab-textarea:disabled {
+  background: var(--neutral-100); color: var(--text-muted); cursor: not-allowed;
+}
+.ab-input.ab-num, .ab-input[type="date"], .ab-input[type="number"] { font-variant-numeric: tabular-nums; }
+/* File upload inputs */
+.ab-input[type="file"] {
+  height: auto;
+  min-height: var(--control-h-input);
+  padding: 3px var(--space-2);
+  display: flex;
+  align-items: center;
+  font: var(--type-body-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ab-input[type="file"]::file-selector-button {
+  appearance: none;
+  border: var(--border-w) solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  color: var(--indigo-700);
+  font: var(--fw-bold) var(--fs-xs)/1.2 var(--font-display);
+  padding: var(--space-1) var(--space-3);
+  margin-right: var(--space-3);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.ab-input[type="file"]::file-selector-button:hover {
+  background: var(--indigo-100);
+  border-color: var(--border-brand);
+}
+.ab-select {
+  appearance: none;
+  padding-right: var(--space-8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237B7B88' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: 18px 18px;
+  cursor: pointer;
+}
+.ab-hint { font: var(--type-caption); color: var(--text-muted); }
+.ab-fielderror {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  font: var(--type-body-sm); color: var(--danger-700);
+}
+.ab-input.is-invalid, .ab-select.is-invalid { border-color: var(--danger-500); }
+/* iOS zooms the page into any field under 16px. */
+@media (max-width: 639px), (pointer: coarse) {
+  .ab-input, .ab-select, .ab-textarea { font-size: 16px; }
+}
+
+/* Input with a leading icon */
+.ab-inputwrap { position: relative; display: flex; align-items: center; min-width: 0; }
+.ab-inputwrap > .ab-i {
+  position: absolute; left: var(--space-3); color: var(--text-muted);
+}
+.ab-inputwrap > .ab-input { padding-left: var(--space-8); }
+.ab-inputwrap--trail > .ab-i { left: auto; right: var(--space-3); }
+.ab-inputwrap--trail > .ab-input { padding-left: var(--space-3); padding-right: var(--space-8); }
+
+/* Read-only enforced value (test guest name) */
+.ab-locked {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-3); min-height: var(--control-h-input);
+  border: var(--border-w) dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-tint);
+  color: var(--text-strong); font: var(--type-label);
+}
+.ab-locked > .ab-i { color: var(--text-muted); }
+
+/* Checkbox / radio rows */
+.ab-check {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-2) 0; cursor: pointer; min-width: 0;
+}
+.ab-check input[type="checkbox"], .ab-check input[type="radio"] {
+  flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0;
+  accent-color: var(--brand); cursor: pointer;
+}
+.ab-check-label {
+  display: flex; align-items: center; gap: var(--space-2);
+  font: var(--type-body-sm); color: var(--text-body); min-width: 0;
+}
+.ab-check-label > .ab-i { color: var(--text-muted); }
+.ab-check:hover .ab-check-label { color: var(--text-strong); }
+.ab-check-count {
+  margin-left: auto; font: var(--type-caption); color: var(--text-subtle);
+  font-variant-numeric: tabular-nums; padding-left: var(--space-2);
+}
+.ab-check input:checked + .ab-check-label { color: var(--text-strong); }
+
+/* Switch */
+.ab-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); cursor: pointer; padding: var(--space-2) 0; }
+.ab-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.ab-switch-track {
+  flex: 0 0 auto; width: 40px; height: 22px; border-radius: var(--radius-pill);
+  background: var(--neutral-300); position: relative;
+  transition: background-color var(--dur) var(--ease-out);
+}
+.ab-switch-track::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 16px; height: 16px; border-radius: var(--radius-pill);
+  background: var(--neutral-0); box-shadow: var(--shadow-xs);
+  transition: transform var(--dur) var(--ease-out);
+}
+.ab-switch input:checked + .ab-switch-track { background: var(--brand); }
+.ab-switch input:checked + .ab-switch-track::after { transform: translateX(18px); }
+.ab-switch input:focus-visible + .ab-switch-track { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Segmented control.
+   The strip wraps and is capped at its column's width. It used to be a plain
+   non-wrapping inline-flex, so the back-office tab strip (#bo-tabs, four tabs
+   with icons and labels) was ~425px wide and pushed the whole page into a
+   horizontal scroll at the 390px mobile viewport -- the page, not the strip,
+   because an inline-flex that cannot wrap simply grows past its container.
+   `max-width: 100%` keeps the strip inside its column and `flex-wrap: wrap`
+   puts the tabs it can no longer fit on a second row, so every tab stays
+   reachable without a horizontal gesture and nothing is clipped (which a
+   scroll container would have done to the active tab's shadow). Row gap
+   matches the 2px inter-tab gap, so a wrapped strip reads as one control. */
+.ab-seg {
+  display: inline-flex; flex-wrap: wrap; max-width: 100%;
+  padding: 3px; gap: 2px;
+  background: var(--neutral-100); border-radius: var(--radius-md);
+  border: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-seg > button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+  font: var(--type-label); color: var(--text-muted);
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-width: 0;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ab-seg > button[aria-pressed="true"], .ab-seg > button.is-active {
+  background: var(--surface-page); color: var(--text-strong); box-shadow: var(--shadow-xs);
+}
+
+/* #bo-tabs (four Back-Office sections) wraps unevenly at mobile widths --
+   whichever labels fit first row leaves an odd 2/1/1 split. Force an even
+   2x2 grid instead, without touching every other .ab-seg (two-item price
+   toggles elsewhere read fine as a single row). */
+@media (max-width: 639px) {
+  #bo-tabs { display: flex; }
+  #bo-tabs > button { flex: 1 1 calc(50% - 2px); justify-content: center; }
+}
+
+/* ==========================================================================
+   06  Badges, pills, chips, tags, stars
+   ========================================================================== */
+
+.ab-badge {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 3px var(--space-2); border-radius: var(--radius-pill);
+  background: var(--neutral-100); color: var(--text-body);
+  border: var(--border-w-hair) solid transparent;
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  white-space: nowrap;
+}
+.ab-badge > .ab-i { width: 14px; height: 14px; }
+.ab-badge--brand   { background: var(--surface-tint);   color: var(--indigo-700); }
+.ab-badge--success { background: var(--success-100);    color: var(--success-700); }
+.ab-badge--warning { background: var(--warning-100);    color: var(--warning-700); }
+.ab-badge--danger  { background: var(--danger-100);     color: var(--danger-700); }
+.ab-badge--info    { background: var(--info-100);       color: var(--info-700); }
+.ab-badge--outline { background: transparent; border-color: var(--border-default); color: var(--text-muted); }
+.ab-badge--lg { font-size: 1.05em; padding: var(--space-1) var(--space-3); }
+
+/* Status pill — the single vocabulary for booking status across every screen. */
+.ab-status {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill);
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  white-space: nowrap;
+}
+.ab-status--success { background: var(--success-100); color: var(--success-700); }
+.ab-status--warning { background: var(--warning-100); color: var(--warning-700); }
+.ab-status--danger  { background: var(--danger-100);  color: var(--danger-700); }
+.ab-status--neutral { background: var(--neutral-100); color: var(--neutral-700); }
+.ab-status--info    { background: var(--info-100);    color: var(--info-700); }
+
+/* Tag = icon + text, the mandatory pairing for amenities / themes / tags. */
+.ab-tag {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-page);
+  font: var(--type-body-sm); color: var(--text-body);
+  white-space: nowrap; max-width: 100%;
+}
+.ab-tag > .ab-i { color: var(--text-muted); }
+.ab-tag > span { overflow: hidden; text-overflow: ellipsis; }
+.ab-tag--tint { background: var(--surface-tint); border-color: transparent; color: var(--indigo-700); }
+.ab-tag--tint > .ab-i { color: var(--indigo-500); }
+.ab-tag--plain { border-color: transparent; background: transparent; padding-left: 0; padding-right: 0; }
+
+/* Amenity strip — metadata row, icon carries the meaning so it inherits muted. */
+.ab-amenities { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); min-width: 0; }
+.ab-amenity {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font: var(--type-body-sm); color: var(--text-muted); min-width: 0;
+}
+.ab-amenity > .ab-i { color: var(--text-strong); }
+.ab-amenity > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Active filter chip with an individual clear */
+.ab-chip {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: var(--border-w) solid var(--border-brand);
+  background: var(--surface-tint); color: var(--indigo-700);
+  font: var(--type-body-sm); max-width: 100%;
+}
+.ab-chip > b { font-weight: var(--fw-bold); }
+.ab-chip-x {
+  position: relative; appearance: none; border: 0; cursor: pointer;
+  width: 22px; height: 22px; border-radius: var(--radius-pill);
+  display: grid; place-items: center;
+  background: transparent; color: var(--indigo-600);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+/* The cross stays small in its pill; the area that takes the tap does not. */
+.ab-chip-x::after { content: ""; position: absolute; inset: -11px; }
+.ab-chip-x:hover { background: var(--indigo-100); }
+
+/* The operator's "search as" banner (act-as.js) */
+.ab-asbar {
+  display: grid; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--border-brand); border-radius: var(--radius-md);
+  background: var(--surface-tint);
+}
+.ab-asbar-main { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.ab-asprice { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--indigo-700); }
+
+/* Stars */
+.ab-stars { display: inline-flex; align-items: center; gap: 2px; color: var(--warning-500); }
+.ab-stars > .ab-i { width: 14px; height: 14px; }
+.ab-stars-value {
+  font: var(--fw-bold) var(--fs-xs)/1 var(--font-display);
+  font-variant-numeric: tabular-nums; color: var(--warning-700);
+  margin-left: var(--space-1);
+}
+
+/* ==========================================================================
+   07  Cards, panels, alerts, KPIs
+   ========================================================================== */
+
+/* Card family uses shadow elevation (BRAND §8-7); resting border is transparent. */
+.ab-card {
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid transparent;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.ab-card--interactive {
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+.ab-card--interactive:hover {
+  border-color: var(--indigo-200);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+.ab-card--pad { padding: var(--space-4); }
+.ab-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-card-head h2, .ab-card-head h3 { font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display); letter-spacing: var(--ls-tight); }
+.ab-card-body { padding: var(--space-4); min-width: 0; }
+.ab-card-foot {
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end;
+}
+.ab-card--interactive { transition: border-color var(--dur) var(--ease-out); }
+.ab-card--interactive:hover { border-color: var(--border-strong); }
+
+/* Row-action overflow menu: native <details>, the same pattern as .ab-nav-sub
+   — no JS, no focus trap to write. */
+.ab-menu { position: relative; }
+.ab-menu > summary { list-style: none; cursor: pointer; }
+.ab-menu > summary::-webkit-details-marker { display: none; }
+.ab-menu-list {
+  position: absolute; z-index: 20; right: 0; top: calc(100% + var(--space-1));
+  min-width: 200px;
+  display: flex; flex-direction: column;
+  background: var(--surface-raised);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-1);
+}
+.ab-menu-item {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 0; background: transparent; width: 100%; text-align: left;
+  font: var(--type-body-sm); color: var(--text-strong); text-decoration: none;
+  cursor: pointer;
+}
+.ab-menu-item:hover { background: var(--neutral-100); }
+.ab-menu-item--muted { color: var(--text-muted); cursor: default; }
+.ab-menu-item--muted:hover { background: transparent; }
+.ab-menu-item--danger { color: var(--danger-700); }
+.ab-menu-item--danger:hover { background: var(--danger-100); }
+
+.ab-panel {
+  background: var(--surface-tint);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  min-width: 0;
+}
+.ab-panel--accent { background: var(--surface-tint-accent); }
+.ab-panel--inverse {
+  background: var(--surface-inverse-deep); color: var(--indigo-100);
+  border-radius: var(--radius-lg);
+}
+.ab-panel--inverse h2, .ab-panel--inverse h3 { color: var(--neutral-0); }
+
+/* Alert strip */
+.ab-alert {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border-left: var(--border-w-thick) solid var(--info-500);
+  background: var(--info-100); color: var(--info-700);
+  font: var(--type-body-sm);
+}
+.ab-alert > .ab-i { margin-top: 2px; color: currentColor; }
+/* A hold token or id inside an alert is one long word: let it wrap at 390px. */
+.ab-alert .ab-mono { overflow-wrap: anywhere; }
+.ab-alert-title { display: block; font: var(--type-label); color: currentColor; margin-bottom: 2px; }
+.ab-alert--warning { background: var(--warning-100); border-left-color: var(--warning-500); color: var(--warning-700); }
+.ab-alert--danger  { background: var(--danger-100);  border-left-color: var(--danger-500);  color: var(--danger-700); }
+.ab-alert--success { background: var(--success-100); border-left-color: var(--success-500); color: var(--success-700); }
+/* Supplier remarks: free text that may carry its own line breaks. */
+.ab-remarks { margin: 0; padding-left: 1.1em; display: grid; gap: var(--space-1); white-space: pre-line; }
+
+/* KPI row */
+.ab-kpis {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ab-kpi {
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid transparent;
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+  box-shadow: var(--shadow-sm);
+}
+.ab-kpi-top { display: flex; align-items: center; gap: var(--space-3); color: var(--text-muted); }
+.ab-kpi-top > .ab-i {
+  color: var(--indigo-600);
+  background: var(--surface-tint);
+  width: 32px; height: 32px; padding: 7px; /* an 18px glyph in its tile */
+  border-radius: var(--radius-md);
+  display: grid; place-items: center;
+  flex: 0 0 auto;
+}
+.ab-kpi-value {
+  font: var(--fw-bold) var(--fs-2xl)/1.1 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  margin-top: var(--space-1);
+}
+.ab-kpi-value--success { color: var(--success-700); }
+.ab-kpi-value--warning { color: var(--warning-700); }
+.ab-kpi-value--danger { color: var(--danger-700); }
+.ab-kpi-foot { font: var(--type-caption); color: var(--text-muted); }
+
+/* A KPI cell whose value is a short list rather than one number (the mapping
+   workbench's per-supplier coverage). */
+.ab-kpi--list { gap: var(--space-3); }
+.ab-kpi-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.ab-kpi-row {
+  display: grid; gap: 2px;
+  padding-top: var(--space-2);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-kpi-row:first-child { padding-top: 0; border-top: 0; }
+.ab-kpi-row-top {
+  display: flex; justify-content: space-between; gap: var(--space-2);
+  font: var(--type-body-sm); color: var(--text-strong);
+}
+.ab-kpi-row-sub {
+  font: var(--type-caption); color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   08  Data strip — segmented readout of an itinerary or a search.
+   Eyebrow label above a tabular value, segments divided by hairlines.
+   Used on the results summary, property detail rail and booking detail.
+   ========================================================================== */
+
+.ab-strip {
+  display: flex; flex-wrap: wrap;
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.ab-strip-seg {
+  flex: 1 1 150px; min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  display: flex; flex-direction: column; gap: 2px;
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  border-right: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-strip-seg:first-child, .ab-strip-seg:nth-child(2) { border-top: 0; }
+@media (min-width: 760px) {
+  .ab-strip-seg { border-top: 0; }
+  .ab-strip-seg:last-child { border-right: 0; }
+}
+.ab-strip-seg-val {
+  font: var(--fw-bold) var(--fs-sm)/1.3 var(--font-display);
+  color: var(--text-strong); font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ab-strip-seg-val--lg { font: var(--fw-bold) var(--fs-lg)/1.2 var(--font-display); letter-spacing: var(--ls-tight); }
+.ab-strip-seg--grow { flex: 2 1 220px; }
+.ab-strip-actions {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  flex: 1 1 100%;
+}
+.ab-strip--inverse { background: var(--surface-inverse-deep); border-color: transparent; }
+.ab-strip--inverse .ab-strip-seg { border-color: rgba(255,255,255,.14); }
+.ab-strip--inverse .ab-strip-seg-val { color: var(--neutral-0); }
+.ab-strip--inverse .ab-eyebrow { color: var(--indigo-300); }
+
+/* ==========================================================================
+   09  Tables — hairlines only, no zebra, figures in tabular numerals.
+   ========================================================================== */
+
+.ab-tablewrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ab-table { width: 100%; border-collapse: collapse; min-width: 640px; }
+.ab-table th {
+  text-align: left; padding: var(--space-3) var(--space-4);
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--text-muted); white-space: nowrap;
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+  background: var(--surface-sunken);
+}
+.ab-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+  font: var(--type-body-sm); color: var(--text-body); vertical-align: middle;
+}
+.ab-table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
+.ab-table tbody tr:hover { background: var(--surface-sunken); }
+.ab-table td.ab-num, .ab-table th.ab-num {
+  font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
+}
+.ab-table td.ab-nowrap { white-space: nowrap; }
+.ab-table .ab-td-strong { font: var(--type-label); color: var(--text-strong); }
+.ab-table tr.is-clickable { cursor: pointer; }
+.ab-table tr:last-child td { border-bottom: 0; }
+
+/* Below 900px (the breakpoint that removes .ab-table's 640px min-width, see
+   the .ab-table rule above) a 6-8 column operational table -- Bookings
+   Explorer, Webhook Journal, Users, Suppliers, Adapters -- otherwise stays
+   640px wide and forces a horizontal scroll to reach its own rightmost
+   column, which is routinely the row's only action (Actions/Inspect/Edit).
+   Below 900px the table collapses into a stack of label/value rows instead:
+   each <td> that carries a data-label attribute (mirroring its <th>) prints
+   it via ::before; a td with no label (an icon-only or action cell) prints
+   nothing. */
+@media (max-width: 899px) {
+  .ab-tablewrap { overflow-x: visible; }
+  .ab-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .ab-table { min-width: 0; }
+  .ab-table, .ab-table tbody, .ab-table tr, .ab-table td { display: block; width: 100%; }
+  .ab-table tr {
+    padding: var(--space-3) 0;
+    border-bottom: var(--border-w-hair) solid var(--border-subtle);
+  }
+  .ab-table tr:last-child { border-bottom: 0; }
+  .ab-table td {
+    border-bottom: 0; padding: var(--space-1) 0;
+    text-align: left !important; white-space: normal;
+  }
+  .ab-table td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 2px;
+    font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+    color: var(--text-muted);
+  }
+}
+
+/* Key/value list */
+.ab-kv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.ab-kv-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-kv-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.ab-kv-k { font: var(--type-body-sm); color: var(--text-muted); flex: 0 0 auto; }
+.ab-kv-v {
+  font: var(--type-label); color: var(--text-strong); text-align: right;
+  font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere;
+}
+.ab-kv-row--total { padding-top: var(--space-3); border-top: var(--border-w) solid var(--border-default); }
+.ab-kv-row--total .ab-kv-k { font: var(--type-label); color: var(--text-strong); }
+.ab-kv-row--total .ab-kv-v { font: var(--fw-bold) var(--fs-md)/1.2 var(--font-display); }
+
+/* ==========================================================================
+   10  Result / room rows — the house horizontal card.
+   Mobile: image on top. From 900px: fixed lead image left, details middle,
+   price + CTA right behind a hairline.
+   ========================================================================== */
+
+.ab-rows { display: flex; flex-direction: column; gap: var(--space-4); }
+
+.ab-row {
+  display: flex; flex-direction: column;
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid transparent;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 0; overflow: hidden; min-width: 0;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+.ab-row:hover {
+  border-color: var(--indigo-200);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.ab-row-media {
+  position: relative; flex: 0 0 auto;
+  aspect-ratio: 16 / 9; width: 100%;
+  background: var(--neutral-100);
+  overflow: hidden;
+}
+.ab-row-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-row-media-count {
+  position: absolute; bottom: var(--space-2); right: var(--space-2);
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-2); border-radius: var(--radius-pill);
+  background: rgba(20, 19, 42, .72); color: var(--neutral-0);
+  font: var(--type-caption); font-variant-numeric: tabular-nums;
+}
+.ab-row-body {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4);
+}
+.ab-row-title {
+  font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  margin: 0; overflow-wrap: anywhere;
+}
+.ab-row-title a { color: inherit; text-decoration: none; }
+.ab-row-title a:hover { color: var(--indigo-500); }
+.ab-row-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  font: var(--type-caption); color: var(--text-muted);
+}
+.ab-row-meta .ab-i { color: var(--text-muted); }
+.ab-row-strip { margin-top: auto; }
+.ab-row-side {
+  flex: 0 0 auto; min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-row-price {
+  font: var(--fw-bold) var(--fs-xl)/1 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ab-row-price-cur { font: var(--fw-regular) var(--fs-xs)/1 var(--font-body); color: var(--text-muted); margin-right: 2px; }
+.ab-row-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Room row rate options */
+/* A rate option is a three-line block (name+price, badges, policy) repeated up
+   to three times, which made it 58% of a room card's height and left the lead
+   photo looking like a stamp beside it. Everything here is trimmed to the line
+   box: the rows keep their content and lose the air between them. */
+.ab-rates { display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-rate {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-page);
+  min-width: 0;
+}
+.ab-rate.is-selected { border-color: var(--border-brand); background: var(--surface-tint); border-width: var(--border-w); }
+.ab-rate { padding: var(--space-2) var(--space-3); gap: var(--space-1) var(--space-2); }
+.ab-rate > input[type="radio"] { width: 16px; height: 16px; flex: 0 0 auto; margin: 1px 0 0; }
+/* Badges inside a rate are a dense second line, not standalone chips. */
+.ab-rate .ab-badge { padding: 1px var(--space-2); }
+.ab-rate-main { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ab-rate-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.ab-rate-name { font: var(--type-label); color: var(--text-strong); }
+.ab-rate-note { font: var(--fw-regular) var(--fs-2xs)/1.35 var(--font-body); color: var(--text-muted); overflow-wrap: anywhere; }
+.ab-rate-side { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.ab-rate-price {
+  flex: 0 0 auto; text-align: right;
+  font: var(--fw-bold) var(--fs-sm)/1.2 var(--font-display);
+  color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ab-rate-price small { display: block; font: var(--fw-regular) var(--fs-2xs)/1.1 var(--font-body); color: var(--text-muted); }
+
+/* Multi-room picker: the running selection and its Book button. */
+.ab-partysel-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-3); margin-top: var(--space-3);
+}
+.ab-partysel .ab-kv-v { overflow-wrap: anywhere; }
+.ab-rate--all { align-items: center; }
+
+/* A rate's bed (Expedia bed options): a radio group of its options, or its one
+   wording, with the request note. It sits on a line of its own: in a room
+   card's price row, under an all-rooms rate, or under a per-room rate's label
+   (a label holds no other control). */
+.ab-bed { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  margin: 0; padding: 0; border: 0; min-width: 0; font: var(--fw-bold) var(--fs-sm)/1.4 var(--font-body); color: var(--text-strong); }
+.ab-bed > .ab-i { color: var(--text-muted); }
+.ab-bed-text { min-width: 0; overflow-wrap: anywhere; }
+.ab-bed-opt { display: inline-flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-3);
+  border: var(--border-w-hair) solid var(--border-default); border-radius: var(--radius-pill); background: var(--surface-card); cursor: pointer; }
+.ab-bed-opt > span { min-width: 0; overflow-wrap: anywhere; }
+.ab-bed-opt > input { margin: 3px 0 0; flex: none; accent-color: var(--brand); }
+.ab-bed-opt:has(input:checked) { border-color: var(--border-brand); background: var(--surface-tint); }
+.ab-bed-opt:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ab-bed-note { display: block; flex-basis: 100%; font: var(--fw-regular) var(--fs-2xs)/1.35 var(--font-body); color: var(--text-muted); }
+.ab-bed-line { display: block; margin-top: 2px; }
+.ab-rate-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-rate-group > .ab-bed { padding: 0 var(--space-3) var(--space-1); }
+
+/* A result row's compact per-room preview: bare room name + supplier/price on
+   the right, listed above the amenity strip when the property has rooms. */
+.ab-row-rooms { margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-row-room {
+  display: flex; justify-content: space-between; align-items: center;
+  font: var(--fw-regular) var(--fs-xs)/1.3 var(--font-body); color: var(--text-muted);
+  background: var(--surface-tint); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
+}
+.ab-row-room-meta { display: flex; align-items: center; gap: var(--space-1); }
+.ab-row-room-meta .ab-badge { font-size: var(--fs-2xs); }
+.ab-row-rooms-more { display: flex; flex-direction: column; gap: var(--space-1); }
+.ab-row-rooms-more[hidden] { display: none; }
+.ab-row-rooms-toggle { align-self: flex-start; padding-top: var(--space-1); }
+
+/* Search-result card only: the photo keeps its collapsed size and sits at the
+   top of its column, so expanding the room list never stretches it. */
+@media (min-width: 900px) {
+  .ab-row--result .ab-row-media {
+    align-self: flex-start; height: 176px; min-height: 176px;
+    aspect-ratio: auto;
+  }
+}
+
+/* ==========================================================================
+   11  Search form & autocomplete
+   ========================================================================== */
+
+.ab-searchcard {
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid transparent;
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-md);
+  min-width: 0;
+}
+.ab-searchform { display: block; min-width: 0; }
+.ab-searchgrid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.ab-searchgrid .ab-field--dest,
+.ab-searchgrid .ab-field--dates,
+.ab-searchgrid .ab-field--as { grid-column: 1 / -1; }
+.ab-datepair { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ab-stay { min-height: 1.5em; }
+.ab-override { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font: var(--type-body-sm); color: var(--info-700); overflow-wrap: anywhere; }
+.ab-override > span { min-width: 0; }
+.ab-searchgrid .ab-field--full { grid-column: 1 / -1; }
+.ab-searchgrid--2col { grid-template-columns: 1fr 1fr; }
+.ab-searchgrid--form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ab-searchgrid--form > .ab-field--party { grid-column: 1 / -1; }
+.ab-searchsubmit {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start; /* beside the inputs of its row, whatever hint hangs below them */
+  gap: var(--space-2);
+}
+.ab-searchsubmit .ab-btn {
+  height: var(--control-h-input);
+  min-height: var(--control-h-input);
+}
+.ab-searchadv {
+  margin-top: var(--space-4); padding-top: var(--space-4);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-disclosure summary {
+  display: flex; align-items: center; gap: var(--space-2);
+  cursor: pointer; list-style: none;
+  font: var(--type-label); color: var(--text-strong);
+}
+.ab-disclosure summary::-webkit-details-marker { display: none; }
+.ab-disclosure summary .ab-i { color: var(--text-muted); transition: transform var(--dur) var(--ease-out); }
+.ab-disclosure[open] summary .ab-chevron { transform: rotate(180deg); }
+.ab-disclosure-body { padding-top: var(--space-4); }
+
+/* Rooms and guests: one field that opens a per-room editor (adults, children
+   and each child's age, §4.4 occupancies). The trigger is a select-shaped
+   button so the search grid keeps one control per cell. */
+.ab-field--party { position: relative; min-width: 0; }
+.ab-partybtn {
+  display: flex; align-items: center; gap: var(--space-2);
+  width: 100%; text-align: left; cursor: pointer; min-width: 0;
+}
+.ab-partybtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-partybtn .ab-i { color: var(--text-muted); flex: 0 0 auto; }
+.ab-partypop {
+  position: absolute; z-index: 70; top: calc(100% + var(--space-2)); left: 0;
+  width: min(380px, calc(100vw - 2 * var(--page-pad-sm)));
+  background: var(--surface-raised);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  max-height: min(70vh, 520px); overflow-y: auto;
+  padding: var(--space-3);
+  animation: ab-fade var(--dur) var(--ease-out);
+}
+.ab-partypop[hidden] { display: none; }
+/* Inside a dialog (Edit search) or on a phone the editor opens in the flow:
+   an absolute panel would be clipped by the dialog's scroll box. */
+.ab-dialog .ab-partypop { position: static; width: auto; margin-top: var(--space-2); box-shadow: none; max-height: none; }
+@media (max-width: 639px) {
+  .ab-partypop { position: static; width: auto; margin-top: var(--space-2); box-shadow: none; max-height: none; }
+}
+.ab-partyrooms { display: flex; flex-direction: column; gap: var(--space-3); }
+.ab-partyroom { padding-bottom: var(--space-3); border-bottom: var(--border-w-hair) solid var(--border-subtle); }
+.ab-partyroom-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-h-sm); }
+.ab-partyroom-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); }
+.ab-partypop-foot { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-3); }
+
+/* Autocomplete popover */
+.ab-ac { position: relative; min-width: 0; }
+.ab-ac-pop {
+  position: absolute; z-index: 70; top: calc(100% + var(--space-2)); left: 0; right: 0;
+  background: var(--surface-raised);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  max-height: 340px; overflow-y: auto;
+  padding: var(--space-2);
+  animation: ab-fade var(--dur) var(--ease-out);
+}
+.ab-ac-group {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--text-subtle);
+}
+.ab-ac-item {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  width: 100%; text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: 0; border-radius: var(--radius-sm);
+  background: transparent; cursor: pointer; min-width: 0;
+  font: var(--type-body-sm); color: var(--text-body);
+}
+.ab-ac-item:hover, .ab-ac-item.is-active { background: var(--surface-tint); }
+.ab-ac-item > .ab-i { color: var(--indigo-400); margin-top: 2px; }
+.ab-ac-item-main { display: block; min-width: 0; flex: 1 1 auto; }
+.ab-ac-item-label { display: block; font: var(--type-label); color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-ac-item-sub { display: block; font: var(--type-caption); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-ac-item-count { font: var(--type-caption); color: var(--text-subtle); font-variant-numeric: tabular-nums; flex: 0 0 auto; margin-top: 2px; }
+.ab-ac-empty { padding: var(--space-4) var(--space-3); font: var(--type-body-sm); color: var(--text-muted); }
+
+/* ==========================================================================
+   12  Filters
+   ========================================================================== */
+
+.ab-results { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); align-items: start; }
+
+.ab-filters {
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+.ab-filters-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-filters-head h2 { font: var(--fw-bold) var(--fs-md)/1.2 var(--font-display); letter-spacing: var(--ls-tight); }
+.ab-filters-body { padding: var(--space-2) var(--space-4) var(--space-4); }
+.ab-fgroup { padding: var(--space-4) 0; border-bottom: var(--border-w-hair) solid var(--border-subtle); }
+.ab-fgroup:last-child { border-bottom: 0; padding-bottom: 0; }
+.ab-fgroup-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.ab-fgroup-head > .ab-eyebrow { display: flex; align-items: center; gap: var(--space-2); }
+.ab-flist { display: flex; flex-direction: column; max-height: 236px; overflow-y: auto; margin: 0 calc(var(--space-2) * -1); padding: 0 var(--space-2); }
+.ab-flist--tall { max-height: 300px; }
+.ab-fmore {
+  appearance: none; background: none; border: 0; cursor: pointer; padding: var(--space-2) 0 0;
+  font: var(--type-label); color: var(--indigo-500);
+  display: inline-flex; align-items: center; gap: var(--space-1);
+}
+.ab-fmore:hover { color: var(--indigo-700); }
+.ab-frange { display: flex; align-items: center; gap: var(--space-2); }
+.ab-frange .ab-input { min-height: 38px; font: var(--type-body-sm); font-variant-numeric: tabular-nums; }
+.ab-frange-sep { color: var(--text-subtle); }
+.ab-starchips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ab-starchip {
+  appearance: none; cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-w-hair) solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-page); color: var(--text-body);
+  font: var(--type-body-sm); font-variant-numeric: tabular-nums;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.ab-starchip .ab-i { color: var(--warning-500); }
+.ab-starchip:hover { border-color: var(--border-strong); }
+.ab-starchip[aria-pressed="true"] {
+  border-color: var(--border-brand); border-width: var(--border-w);
+  background: var(--surface-tint); color: var(--indigo-700);
+}
+
+/* Active filter chips + summary bar */
+.ab-activefilters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+
+.ab-summary {
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3);
+  min-width: 0;
+}
+.ab-summary-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.ab-summary-dest {
+  font: var(--fw-bold) var(--fs-lg)/1.2 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.ab-summary-facts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  font: var(--type-caption); color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ab-dot { width: 3px; height: 3px; border-radius: var(--radius-pill); background: var(--border-strong); display: inline-block; flex: 0 0 auto; }
+.ab-summary-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ab-summary-tools .ab-select { min-height: 38px; width: auto; min-width: 190px; font: var(--type-body-sm); }
+
+/* Sticky mobile filter launcher */
+.ab-fabbar {
+  position: sticky; bottom: 0; z-index: 55;
+  display: flex; gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: linear-gradient(to top, var(--surface-sunken) 62%, rgba(250, 250, 251, 0));
+}
+.ab-fabbar .ab-btn { flex: 1 1 auto; box-shadow: var(--shadow-md); }
+
+/* ==========================================================================
+   13  Gallery & lightbox
+   ========================================================================== */
+
+/* Deliberately capped: the detail cards must be visible without scrolling. */
+.ab-gallery { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ab-gal-main {
+  position: relative;
+  height: clamp(168px, 44vw, 300px);
+  border-radius: var(--radius-xl);
+  overflow: hidden; background: var(--neutral-100);
+}
+.ab-gal-main img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-gal-btn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; cursor: pointer;
+  border: 0; background: rgba(255, 255, 255, .92); color: var(--indigo-700);
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.ab-gal-btn:hover { background: var(--neutral-0); }
+.ab-gal-btn--prev { left: var(--space-3); }
+.ab-gal-btn--next { right: var(--space-3); }
+.ab-gal-expand {
+  position: absolute; right: var(--space-3); bottom: var(--space-3);
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-pill);
+  background: rgba(20, 19, 42, .74); color: var(--neutral-0);
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  cursor: pointer;
+}
+.ab-gal-expand:hover { background: rgba(20, 19, 42, .9); }
+.ab-gal-index {
+  position: absolute; left: var(--space-3); bottom: var(--space-3);
+  padding: 2px var(--space-2); border-radius: var(--radius-pill);
+  background: rgba(20, 19, 42, .74); color: var(--neutral-0);
+  font: var(--type-caption); font-variant-numeric: tabular-nums;
+}
+.ab-gal-thumbs {
+  display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-1);
+  scrollbar-width: thin;
+}
+.ab-gal-thumb {
+  flex: 0 0 auto; width: 76px; height: 54px; padding: 0; cursor: pointer;
+  border: var(--border-w) solid transparent; border-radius: var(--radius-md);
+  overflow: hidden; background: var(--neutral-100);
+  transition: border-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  opacity: .72;
+}
+.ab-gal-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-gal-thumb:hover { opacity: 1; }
+.ab-gal-thumb[aria-current="true"] { border-color: var(--border-brand); opacity: 1; }
+
+.ab-lightbox {
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; flex-direction: column;
+  background: rgba(20, 19, 42, .94);
+  padding: var(--space-4);
+  animation: ab-fade var(--dur-slow) var(--ease-out);
+}
+.ab-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--neutral-0); }
+.ab-lightbox-fig {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-3); position: relative;
+}
+.ab-lightbox-fig img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-md); }
+.ab-lightbox-cap { color: var(--indigo-100); font: var(--type-body-sm); text-align: center; }
+.ab-lightbox .ab-gal-btn { background: rgba(255, 255, 255, .16); color: var(--neutral-0); }
+.ab-lightbox .ab-gal-btn:hover { background: rgba(255, 255, 255, .3); }
+
+/* ==========================================================================
+   14  Property detail
+   ========================================================================== */
+
+.ab-detail { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.ab-detail-main { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.ab-detail-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+
+.ab-prophead { display: flex; flex-direction: column; gap: var(--space-3); }
+.ab-prophead h1 {
+  font: var(--fw-bold) var(--fs-2xl)/1.15 var(--font-display);
+  letter-spacing: var(--ls-tight);
+}
+.ab-facts { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.ab-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ab-fact-val { font: var(--type-label); color: var(--text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* The one rose figure on the property page: the price being decided on. */
+.ab-fromprice {
+  display: flex; align-items: baseline; gap: var(--space-2);
+  font: var(--fw-bold) var(--fs-2xl)/1 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--brand-accent);
+  font-variant-numeric: tabular-nums;
+}
+.ab-fromprice-cur { font: var(--fw-regular) var(--fs-sm)/1 var(--font-body); color: var(--text-muted); }
+
+/* ==========================================================================
+   15  Bookings & messaging
+   ========================================================================== */
+
+.ab-booking-grid { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); align-items: start; }
+
+/* Chat surface */
+.ab-chat { display: flex; flex-direction: column; min-height: 0; }
+.ab-chat-log {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-5);
+  max-height: 460px; overflow-y: auto;
+  background: var(--surface-sunken);
+}
+.ab-msg { display: flex; flex-direction: column; gap: var(--space-1); max-width: min(88%, 520px); }
+.ab-msg-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  font: var(--type-caption); color: var(--text-muted);
+}
+.ab-msg-head .ab-i { color: var(--text-subtle); }
+.ab-msg-bubble {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  font: var(--type-body-sm); color: var(--text-body);
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.ab-msg--guest { align-self: flex-end; align-items: flex-end; }
+.ab-msg--guest .ab-msg-bubble {
+  background: var(--surface-inverse-deep); color: var(--indigo-100);
+  border-color: transparent; border-bottom-right-radius: var(--radius-xs);
+}
+.ab-msg--property { align-self: flex-start; }
+.ab-msg--property .ab-msg-bubble { border-bottom-left-radius: var(--radius-xs); }
+.ab-msg--system { align-self: center; max-width: 100%; text-align: center; }
+.ab-msg--system .ab-msg-bubble {
+  background: var(--surface-tint); border-color: transparent;
+  color: var(--indigo-700); font: var(--type-caption);
+}
+.ab-msg--system .ab-msg-head { justify-content: center; }
+.ab-msg.is-pending { opacity: .6; }
+.ab-msg.is-failed .ab-msg-bubble { border-color: var(--danger-500); }
+
+.ab-composer {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  background: var(--surface-card);
+}
+.ab-composer-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.ab-composer-top .ab-select { width: auto; min-width: 190px; min-height: 38px; font: var(--type-body-sm); }
+.ab-composer-row { display: flex; align-items: flex-end; gap: var(--space-3); }
+.ab-composer-row .ab-textarea { min-height: 60px; }
+
+/* ==========================================================================
+   16  Webhooks & JSON viewer
+   ========================================================================== */
+
+.ab-notif {
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  overflow: hidden;
+}
+.ab-notif-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  width: 100%; text-align: left; cursor: pointer;
+  padding: var(--space-4);
+  border: 0; background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.ab-notif-head:hover { background: var(--surface-sunken); }
+.ab-notif-event {
+  font: var(--fw-bold) var(--fs-sm)/1.2 var(--font-mono);
+  color: var(--text-strong); overflow-wrap: anywhere;
+}
+.ab-notif-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  font: var(--type-caption); color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.ab-notif-body { padding: 0 var(--space-4) var(--space-4); }
+
+.ab-json {
+  margin: 0; padding: var(--space-4);
+  background: var(--indigo-900); color: var(--indigo-100);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.6;
+  overflow-x: auto; white-space: pre;
+  max-height: 420px; overflow-y: auto;
+}
+.ab-json .j-key { color: var(--rose-300); }
+.ab-json .j-str { color: #A9E4CF; }
+.ab-json .j-num { color: #F3C98B; }
+.ab-json .j-bool { color: var(--indigo-200); font-weight: var(--fw-bold); }
+.ab-json .j-null { color: var(--neutral-400); }
+.ab-json .j-punc { color: var(--indigo-300); }
+
+.ab-codebar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--indigo-800); color: var(--indigo-200);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+}
+.ab-codebar + .ab-json { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.ab-copybtn {
+  appearance: none; cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, .1); color: var(--neutral-0);
+  border: var(--border-w-hair) solid rgba(255, 255, 255, .18);
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.ab-copybtn:hover { background: rgba(255, 255, 255, .2); }
+
+/* ==========================================================================
+   17  Dialogs, sheets, toasts
+   ========================================================================== */
+
+.ab-dialog-host { position: fixed; inset: 0; z-index: 110; display: flex; }
+.ab-dialog-scrim {
+  position: absolute; inset: 0; background: rgba(20, 19, 42, .52);
+  animation: ab-fade var(--dur-slow) var(--ease-out);
+}
+.ab-dialog {
+  position: relative; z-index: 1; margin: auto;
+  width: min(100%, 620px); max-height: calc(100vh - var(--space-8));
+  display: flex; flex-direction: column;
+  background: var(--surface-raised);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  animation: ab-rise var(--dur-slow) var(--ease-out);
+  overflow: hidden;
+}
+.ab-dialog--wide { width: min(100%, 880px); }
+.ab-dialog-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-5);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-dialog-head h2 { font: var(--fw-bold) var(--fs-lg)/1.25 var(--font-display); letter-spacing: var(--ls-tight); }
+.ab-dialog-body { padding: var(--space-5); overflow-y: auto; min-height: 0; }
+.ab-dialog-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  background: var(--surface-sunken);
+}
+.ab-dialog-foot .ab-dialog-foot-note { margin-right: auto; font: var(--type-caption); color: var(--text-muted); }
+
+/* Mobile bottom sheet (used for the nav-free filter panel on small screens) */
+.ab-sheet-host { position: fixed; inset: 0; z-index: 110; display: flex; align-items: flex-end; }
+.ab-sheet {
+  position: relative; z-index: 1; width: 100%;
+  max-height: 86vh; display: flex; flex-direction: column;
+  background: var(--surface-raised);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-xl);
+  animation: ab-sheet-up var(--dur-slow) var(--ease-out);
+  overflow: hidden;
+}
+@keyframes ab-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.ab-sheet-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--border-w-hair) solid var(--border-subtle);
+}
+.ab-sheet-head h2 { font: var(--fw-bold) var(--fs-md)/1.2 var(--font-display); }
+.ab-sheet-body { padding: var(--space-4) var(--space-5) var(--space-6); overflow-y: auto; min-height: 0; }
+.ab-sheet-foot {
+  display: flex; gap: var(--space-3); padding: var(--space-4) var(--space-5);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  background: var(--surface-sunken);
+}
+.ab-sheet-foot .ab-btn { flex: 1 1 auto; }
+
+/* Toasts */
+.ab-toasts {
+  position: fixed; z-index: 130; left: 50%; transform: translateX(-50%);
+  bottom: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2);
+  width: min(calc(100vw - var(--space-8)), 420px);
+  pointer-events: none;
+}
+.ab-toast {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-inverse-deep); color: var(--neutral-0);
+  box-shadow: var(--shadow-lg);
+  font: var(--type-body-sm);
+  animation: ab-rise var(--dur-slow) var(--ease-out);
+  pointer-events: auto;
+}
+.ab-toast > .ab-i { margin-top: 2px; }
+.ab-toast--success > .ab-i { color: var(--success-100); }
+.ab-toast--danger { background: var(--danger-700); }
+
+/* ==========================================================================
+   18  Skeletons, empty & error states
+   ========================================================================== */
+
+.ab-sk {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--neutral-100) 12%, var(--neutral-200) 32%, var(--neutral-100) 52%);
+  background-size: 200% 100%;
+  animation: ab-sheen 1.5s linear infinite;
+}
+.ab-sk--line { height: 12px; }
+.ab-sk--title { height: 22px; width: 62%; }
+.ab-sk--chip { height: 22px; width: 84px; border-radius: var(--radius-pill); }
+.ab-sk--media { border-radius: var(--radius-lg); }
+.ab-sk-row {
+  display: flex; flex-direction: column;
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg); background: var(--surface-card); overflow: hidden;
+}
+.ab-sk-row-media { aspect-ratio: 16/9; width: 100%; }
+.ab-sk-row-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+
+.ab-empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
+  padding: var(--space-9) var(--space-5);
+  text-align: center;
+  background: var(--surface-card);
+  border: var(--border-w-hair) dashed var(--border-default);
+  border-radius: var(--radius-lg);
+}
+.ab-empty-icon {
+  width: 52px; height: 52px; border-radius: var(--radius-pill);
+  display: grid; place-items: center;
+  background: var(--surface-tint); color: var(--indigo-500);
+}
+.ab-empty h3 { font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display); }
+.ab-empty p { font: var(--type-body-sm); color: var(--text-muted); max-width: 46ch; }
+.ab-empty--danger { border-color: var(--danger-500); }
+.ab-empty--danger .ab-empty-icon { background: var(--danger-100); color: var(--danger-700); }
+
+.ab-inline-loading {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font: var(--type-body-sm); color: var(--text-muted);
+}
+.ab-spinner {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  border: 2px solid var(--indigo-200); border-top-color: var(--brand);
+  border-radius: var(--radius-pill);
+  animation: ab-spin .7s linear infinite;
+}
+
+.ab-pager { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding-top: var(--space-5); }
+.ab-pager-info { font: var(--type-body-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+   19  Login
+   ========================================================================== */
+
+.ab-login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--surface-page); }
+.ab-login-brand {
+  position: relative; overflow: hidden;
+  background: var(--surface-inverse-deep); color: var(--indigo-100);
+  padding: var(--space-7) var(--page-pad-sm);
+  display: flex; flex-direction: column; gap: var(--space-6);
+}
+.ab-login-brand img.ab-login-logo { width: 168px; height: auto; }
+.ab-login-motto {
+  font: var(--fw-bold) var(--fs-2xl)/1.2 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--neutral-0); max-width: 22ch;
+}
+.ab-login-brand p { color: var(--indigo-200); font: var(--type-body-sm); max-width: 46ch; }
+.ab-login-brand .ab-eyebrow { color: var(--indigo-300); }
+.ab-login-list {
+  display: flex; flex-direction: column; gap: var(--space-3); margin-top: auto;
+  list-style: none; padding: 0; margin-left: 0; margin-right: 0; margin-bottom: 0;
+}
+.ab-login-list-item { display: flex; align-items: flex-start; gap: var(--space-3); font: var(--type-body-sm); color: var(--indigo-100); }
+.ab-login-list-item .ab-i { color: var(--rose-300); margin-top: 2px; }
+.ab-login-foot {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding-top: var(--space-4); margin-top: var(--space-2);
+  border-top: var(--border-w-hair) solid rgba(255, 255, 255, .12);
+  font: var(--type-caption); color: var(--indigo-300);
+}
+.ab-login-foot .ab-dot { background: var(--indigo-400); }
+/* Faint indigo grid — texture without a decorative colour fill. */
+.ab-login-brand::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(120% 90% at 90% 10%, #000 10%, transparent 72%);
+}
+.ab-login-form {
+  padding: var(--space-8) var(--page-pad-sm) var(--space-9);
+  display: flex; flex-direction: column; justify-content: center;
+}
+.ab-login-form-inner { width: 100%; max-width: 380px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
+.ab-login-form h1 { font: var(--fw-bold) var(--fs-2xl)/1.2 var(--font-display); letter-spacing: var(--ls-tight); }
+
+/* ==========================================================================
+   20  Responsive escalation
+   ========================================================================== */
+
+/* --- 640px: two-up search fields, wider KPI grid ------------------------- */
+@media (min-width: 640px) {
+  /* Enough width for the wordmark and the page title to share the bar. */
+  .ab-topbar-title { display: block; }
+  .ab-searchgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ab-searchgrid--form > .ab-field--party { grid-column: auto; }
+  .ab-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ab-summary-top { align-items: center; }
+  .ab-login { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- 900px: the horizontal row anatomy, breadcrumb top bar --------------- */
+@media (min-width: 900px) {
+  .ab-topbar { padding: 0 var(--page-pad); height: var(--topbar-h-lg); }
+  /* The breadcrumb already ends with the page name, so the plain title would
+     repeat it; the title element is the mobile-only fallback. The wordmark
+     stays beside it — with the rail off-canvas this is where the brand lives,
+     so the breadcrumb is separated from it by a hairline rather than a gap. */
+  .ab-topbar-crumb {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding-left: var(--space-3);
+    border-left: var(--border-w-hair) solid var(--border-subtle);
+    font: var(--type-caption); color: var(--text-muted);
+  }
+  .ab-topbar-crumb > span:last-child { font: var(--type-label); color: var(--text-strong); }
+  .ab-topbar-title { display: none; }
+  .ab-page { padding: var(--space-7) var(--page-pad) var(--space-11); }
+
+  /* Result / room row becomes horizontal with a fixed lead visual. */
+  .ab-row { flex-direction: row; min-height: 176px; }
+  .ab-row-media { width: 200px; flex: 0 0 200px; align-self: stretch; aspect-ratio: auto; height: auto; }
+  .ab-row-body { padding: var(--space-4) var(--space-5); }
+  .ab-row-side {
+    width: 176px; flex: 0 0 176px;
+    border-top: 0; border-left: var(--border-w-hair) solid var(--border-subtle);
+    padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
+    align-items: flex-end; text-align: right;
+    justify-content: space-between;
+  }
+  .ab-row-side .ab-btn { width: 100%; }
+  .ab-row--stacked { flex-direction: column; }
+  .ab-row--stacked .ab-row-media { width: 100%; flex: 0 0 auto; aspect-ratio: 16/9; }
+  .ab-row--stacked .ab-row-side {
+    width: auto; flex: 1 1 auto; border-left: 0;
+    border-top: var(--border-w-hair) solid var(--border-subtle);
+    align-items: stretch; text-align: left;
+  }
+
+  .ab-sk-row { flex-direction: row; }
+  .ab-sk-row-media { width: 200px; flex: 0 0 200px; aspect-ratio: auto; }
+  .ab-sk-row-body { flex: 1 1 auto; }
+
+  .ab-gal-main { height: clamp(220px, 30vw, 320px); }
+  .ab-searchgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ab-searchgrid--3col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ab-searchgrid .ab-field--dest,
+  .ab-searchgrid .ab-field--dates { grid-column: span 2; }
+  .ab-searchgrid .ab-field--as { grid-column: span 3; }
+  .ab-searchgrid--form:has(.ab-field--as) > .ab-field--nat { grid-column: span 2; }
+  /* The button closes the last row at the right. */
+  .ab-searchgrid .ab-searchsubmit { grid-column: -2 / -1; }
+  .ab-chat-log { max-height: 520px; }
+  .ab-login { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); }
+  .ab-login-brand { padding: var(--space-9) var(--space-8); min-height: 100vh; }
+  .ab-login-form { padding: var(--space-9) var(--space-8); }
+  .ab-table { min-width: 0; }
+}
+
+/* --- 1000px: the booking detail can take two columns ------------------- */
+@media (min-width: 1000px) {
+  .ab-booking-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .ab-kv { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- 1200px: the full row anatomy and the side rails --------------------- */
+@media (min-width: 1200px) {
+  /* Filter rail and the property-detail side rail only appear once there is
+     room for the full result-row anatomy beside them.
+
+     Both rails scroll inside themselves. A plain `position: sticky` pins the
+     panel to the top of the viewport and then lets anything past the fold sit
+     permanently out of reach: with a short result list the page has nothing
+     left to scroll, so the bottom of the filter panel — and the whole lower
+     half of the property side rail — could not be reached at all. Capping the
+     height at the viewport and giving the panel its own overflow fixes that,
+     and `overscroll-behavior: contain` keeps the wheel from chaining out to the
+     page once the rail hits its end. */
+  .ab-results { grid-template-columns: 248px minmax(0, 1fr); }
+  .ab-results-rail,
+  .ab-detail-side {
+    position: sticky; top: var(--sticky-top);
+    max-height: calc(100vh - var(--sticky-top) - var(--space-4));
+    overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* The panels have a 1.5px border and a focus ring; without the gutter the
+       scroll container clips both against its own edge. */
+    padding-right: 3px; margin-right: -3px;
+  }
+  .ab-results-rail { display: block; }
+  .ab-detail { grid-template-columns: minmax(0, 1fr) 300px; }
+
+  .ab-row-media { width: 220px; flex: 0 0 220px; }
+  .ab-row-side { width: 176px; flex: 0 0 176px; padding-left: var(--space-4); }
+  .ab-sk-row-media { width: 220px; flex: 0 0 220px; }
+  .ab-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  /* --- Docked navigation rail (index.html only; see .ab-shell--docked doc
+     comment in §02) --------------------------------------------------------- */
+  .ab-shell--docked { flex-direction: row; --rail-w: 248px; }
+  .ab-shell--docked .ab-rail {
+    position: sticky; inset: auto; top: 0; height: 100vh;
+    flex: 0 0 var(--rail-w); width: var(--rail-w); max-width: none;
+    transform: none; visibility: visible; box-shadow: none;
+    transition: flex-basis var(--dur) var(--ease-out), width var(--dur) var(--ease-out);
+  }
+  .ab-shell--docked .ab-scrim,
+  .ab-shell--docked #ab-rail-close,
+  .ab-shell--docked .ab-topbar-logo { display: none; }
+  .ab-shell--docked.is-railmin { --rail-w: 76px; }
+  .ab-shell--docked.is-railmin .ab-rail-head img,
+  .ab-shell--docked.is-railmin .ab-rail-motto,
+  .ab-shell--docked.is-railmin .ab-nav-group > .ab-eyebrow,
+  .ab-shell--docked.is-railmin .ab-nav-link > span,
+  .ab-shell--docked.is-railmin .ab-nav-toggle > span,
+  .ab-shell--docked.is-railmin .ab-nav-chevron,
+  .ab-shell--docked.is-railmin .ab-nav-sublist,
+  .ab-shell--docked.is-railmin .ab-account-id,
+  .ab-shell--docked.is-railmin .ab-rail-foot form span { display: none; }
+  .ab-shell--docked.is-railmin .ab-nav,
+  .ab-shell--docked.is-railmin .ab-rail-head,
+  .ab-shell--docked.is-railmin .ab-rail-foot { padding-left: var(--space-2); padding-right: var(--space-2); }
+  .ab-shell--docked.is-railmin .ab-nav-link,
+  .ab-shell--docked.is-railmin .ab-nav-toggle { justify-content: center; }
+}
+
+/* ==========================================================================
+   22  Property detail — side rail density and the floating back control
+   ========================================================================== */
+
+/* The side rail has to fit a desktop viewport beside the room list, so its
+   cards run one density step tighter than a card in the main column. */
+.ab-detail-side .ab-card-head { padding: var(--space-3) var(--space-4); }
+.ab-detail-side .ab-card-head h2 { font: var(--fw-bold) var(--fs-sm)/1.3 var(--font-display); }
+.ab-detail-side .ab-card-body { padding: var(--space-4); }
+.ab-detail-side .ab-strip-seg { padding: var(--space-2) var(--space-3); }
+.ab-detail-side .ab-kv-row { padding-bottom: var(--space-2); }
+.ab-detail-side .ab-fromprice { font: var(--fw-bold) var(--fs-xl)/1 var(--font-display); }
+
+/* Back to results is a fixed control, not a line of page content: on a long
+   property page the operator decides to go back after scrolling through the
+   rooms, which is exactly when a control in the flow is off screen. Bottom-left
+   keeps it clear of the content column at every width and clear of the sticky
+   filter/CTA bar, which is bottom-full-width. */
+/* Indigo, not a ghost outline: this floats over scrolling content and a white
+   button on a white card is invisible the moment it passes over one. Indigo
+   rather than rose because the property page already spends its one rose
+   element on the price being decided on (BRAND section 2). */
+.ab-backfab {
+  position: fixed; z-index: 58;
+  left: var(--page-pad-sm); bottom: var(--page-pad-sm);
+  min-height: var(--control-h-lg);
+  padding: 0 var(--space-5);
+  font: var(--fw-bold) var(--fs-sm)/1.2 var(--font-display);
+  box-shadow: var(--shadow-lg);
+}
+@media (min-width: 900px) {
+  .ab-backfab { left: var(--page-pad); bottom: var(--page-pad-sm); }
+}
+/* Below the row breakpoint the label would collide with narrow content, so the
+   control keeps its icon and drops to a circle. */
+@media (max-width: 519px) {
+  .ab-backfab > span { display: none; }
+  .ab-backfab { width: var(--control-h-lg); padding: 0; justify-content: center; border-radius: var(--radius-pill); }
+}
+
+/* ==========================================================================
+   21  Additions used by the page modules
+   ========================================================================== */
+
+/* Skip link — visible only when focused. */
+.ab-skipnav {
+  position: fixed; top: var(--space-2); left: var(--space-2); z-index: 200;
+  transform: translateY(-200%);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-inverse-deep); color: var(--neutral-0);
+  border-radius: var(--radius-md); text-decoration: none;
+  font: var(--type-label);
+  transition: transform var(--dur) var(--ease-out);
+}
+.ab-skipnav:focus { transform: none; color: var(--neutral-0); }
+
+.ab-account-id { min-width: 0; overflow: hidden; }
+.ab-hide-sm { display: none; }
+@media (min-width: 480px) { .ab-hide-sm { display: inline; } }
+
+/* Below 640px the top bar carries the menu, the wordmark and one action. A
+   status badge beside that action is metadata, and it pushes the action off
+   the screen — the page repeats it in the content anyway. */
+@media (max-width: 639px) {
+  .ab-topbar-actions > .ab-badge { display: none; }
+  .ab-topbar-actions .ab-btn {
+    padding: 0;
+    width: var(--control-h-sm);
+    min-height: var(--control-h-sm);
+    justify-content: center;
+  }
+  .ab-searchsubmit .ab-field-label { display: none; }
+}
+
+/* Filter rail only exists as a column at 1000px+; below that the same node is
+   moved into a bottom sheet, so the empty container must not take up space. */
+@media (max-width: 1199px) {
+  .ab-results-rail { display: none; }
+}
+@media (min-width: 1200px) {
+  .ab-fabbar { display: none; }
+}
+
+/* Amenity grid on the property page — icon + text, two-up on mobile. */
+.ab-amgrid {
+  display: grid; gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.ab-amgrid-item { min-width: 0; align-items: flex-start; }
+/* In the grid there is room for two lines, so amenity names wrap instead of
+   being cut off mid-word. */
+.ab-amgrid .ab-amenity > span { white-space: normal; overflow: visible; }
+.ab-amgrid .ab-amenity > .ab-i { margin-top: 2px; }
+
+/* On narrow screens a key/value row stacks, so long identifiers get the full
+   width instead of breaking mid-token with a one-character orphan. */
+@media (max-width: 639px) {
+  .ab-kv-row { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+  .ab-kv-v { text-align: left; }
+  .ab-kv-row--total { flex-direction: row; align-items: baseline; }
+}
+
+/* Prose-ish key/value blocks (policies, fees): the value is a sentence, so it
+   reads left-aligned under its label rather than ragged-right. */
+.ab-kv--prose .ab-kv-row { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.ab-kv--prose .ab-kv-v { text-align: left; font: var(--type-body-sm); color: var(--text-body); white-space: pre-line; }
+
+/* Content-feed text that carries its own line breaks (arrival instructions,
+   policy lists) keeps them. */
+.ab-prewrap { white-space: pre-line; }
+
+/* Home: what waits for an operator, and the way to one booking. */
+.ab-attn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-7);
+  padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+}
+.ab-attn-main { flex: 1 1 420px; min-width: 0; min-height: 44px; }
+.ab-attn-title { font: var(--type-label); letter-spacing: 0; margin-bottom: var(--space-1); }
+.ab-attn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
+.ab-attn-link {
+  display: inline-block; padding: var(--space-1) 0;
+  font: var(--type-body-sm); color: var(--text-strong);
+  text-decoration-color: var(--indigo-300);
+}
+.ab-attn-link:hover { color: var(--text-strong); }
+.ab-attn-find { display: flex; gap: var(--space-2); flex: 0 1 340px; min-width: 0; }
+
+.ab-recents { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.ab-recents > li { min-width: 0; max-width: 100%; }
+.ab-recent {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius-md);
+  background: var(--surface-card); box-shadow: var(--shadow-sm);
+  color: var(--text-strong); text-decoration: none;
+}
+.ab-recent:hover { color: var(--text-strong); box-shadow: var(--shadow-md); }
+.ab-recent > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-recent-where { font: var(--type-label); }
+
+/* A booking as one tappable row (the home page below 900px). */
+ul.ab-bklist { list-style: none; margin: 0; padding: 0; flex-direction: column; }
+.ab-bklist > li + li { border-top: var(--border-w-hair) solid var(--border-subtle); }
+.ab-bkitem {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-3) var(--space-4); color: var(--text-body); text-decoration: none;
+}
+.ab-bkitem:hover { color: var(--text-body); background: var(--surface-sunken); }
+.ab-bkitem-top, .ab-bkitem-sub { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.ab-bkitem-top { align-items: center; }
+.ab-bkitem-top > .ab-status, .ab-bkitem-sub > .ab-num { flex: 0 0 auto; }
+.ab-bkitem-name { min-width: 0; font: var(--type-label); color: var(--text-strong); overflow-wrap: anywhere; }
+.ab-bkitem-sub { font: var(--type-body-sm); }
+.ab-bkitem-sub > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* A section that failed to load (core.js loadFailure). */
+.ab-loadfail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
+.ab-loadfail > details { flex: 1 1 100%; }
+.ab-loadfail summary { cursor: pointer; padding: var(--space-1) 0; }
+.ab-loadfail .ab-mono { overflow-wrap: anywhere; }
+
+/* Links and disclosures that stand alone take a full-size tap. */
+@media (max-width: 639px), (pointer: coarse) {
+  .ab-nav-link, .ab-nav-toggle, .ab-disclosure summary, .ab-textbtn, .ab-sec-aside > .ab-plainlink, .ab-loadfail summary {
+    min-height: 44px; display: inline-flex; align-items: center;
+  }
+  .ab-nav-link, .ab-nav-toggle, .ab-disclosure summary { display: flex; }
+  .ab-attn-link { padding: 13px 0; }
+  .ab-attn-list { row-gap: 0; }
+  .ab-sec-aside > .ab-plainlink { border-bottom: 0; text-decoration: underline; }
+  .ab-topbar-logo { min-height: 44px; }
+}
+
+/* Bookings list: table from 900px, stacked cards below it. */
+.ab-bk-table { display: none; }
+.ab-bk-cards { display: flex; }
+@media (min-width: 900px) {
+  .ab-bk-table { display: block; }
+  .ab-bk-cards { display: none; }
+}
+
+/* When the filter panel is moved into the bottom sheet it must not repeat the
+   sheet's own title, border or padding. */
+.ab-sheet .ab-filters { border: 0; border-radius: 0; }
+.ab-sheet .ab-filters-head {
+  padding: 0 0 var(--space-3); justify-content: flex-end; border-bottom: 0;
+}
+.ab-sheet .ab-filters-head h2 { display: none; }
+.ab-sheet .ab-filters-body { padding: 0; }
+
+/* Notification rows: the disclosure chevron rotates when expanded. */
+.ab-notif-head[aria-expanded="true"] > .ab-i:last-of-type { transform: rotate(180deg); }
+.ab-notif-head > .ab-i { transition: transform var(--dur) var(--ease-out); color: var(--text-muted); }
+
+/* Rate radio inputs inherit the brand accent for their check mark. */
+.ab-rate input[type="radio"] { accent-color: var(--brand); }
+
+/* Room rows keep the rate list readable when the row is horizontal. */
+@media (min-width: 900px) {
+  .ab-row .ab-rates { width: 100%; }
+}
+
+/* --- print: keep it sane if an operator prints an itinerary -------------- */
+@media print {
+  .ab-rail, .ab-topbar, .ab-fabbar, .ab-toasts { display: none !important; }
+  body { background: var(--surface-page); }
+  .ab-page { padding: 0; }
+}
+
+/* ==========================================================================
+   23  Room row — the property page's own variant of the horizontal card
+   --------------------------------------------------------------------------
+   A result row and a room row look alike but carry very different amounts of
+   content: a room row holds the rate radio group, which makes it two to three
+   times taller. Two consequences the shared anatomy got wrong:
+
+     1. `align-self: stretch` on the lead image turned a 4:3 photo into a
+        220x420 letterbox and cropped away most of the room.
+     2. The price/CTA column beside it was a 176px sliver holding a four-digit
+        total, while the rate options it belongs to sat in the middle column.
+
+   So here the image is an inset thumbnail at its natural aspect ratio, and the
+   price and Book button move underneath the rate options, still separated from
+   them by the hairline that marked the old column. The width that frees up goes
+   to the photo.
+   ========================================================================== */
+
+.ab-row--room { padding: var(--space-3); gap: var(--space-3); }
+.ab-row--room .ab-row-body { padding: 0; gap: var(--space-2); }
+.ab-row--room .ab-row-media {
+  border-radius: var(--radius-md);
+  aspect-ratio: 4 / 3;
+}
+
+.ab-room-foot {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--border-w-hair) solid var(--border-subtle);
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  justify-content: space-between; gap: var(--space-3);
+  min-width: 0;
+}
+.ab-room-foot-price { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ab-room-foot-cta {
+  display: flex; align-items: center; gap: var(--space-3);
+  margin-left: auto; min-width: 0;
+}
+.ab-room-foot-cta .ab-caption { text-align: right; }
+.ab-room-foot .ab-row-price { font: var(--fw-bold) var(--fs-lg)/1 var(--font-display); }
+
+@media (min-width: 900px) {
+  /* Wider than a result row's 220px and no longer stretched, so the photo is
+     close to its own 4:3 frame instead of a cropped vertical strip. */
+  .ab-row--room { min-height: 0; }
+  .ab-row--room .ab-row-media {
+    width: 280px; flex: 0 0 280px;
+    align-self: flex-start; height: auto;
+  }
+}
+@media (min-width: 1200px) {
+  .ab-row--room .ab-row-media { width: 320px; flex: 0 0 320px; }
+}
+
+/* The whole media block of a result row is a link to the property: an operator
+   clicks the photo as readily as the title, and a dead image is a dead end. */
+.ab-row-media-link { display: block; width: 100%; height: 100%; }
+.ab-row-media-link:focus-visible { outline-offset: -3px; }
+
+/* ==========================================================================
+   24  Admin panel (contract §4.10)
+   --------------------------------------------------------------------------
+   Operator screens. They reuse the card, table, chip and dialog primitives
+   above; only the two layouts those primitives do not cover live here — the
+   tool grid on the hub, and the list row whose actions sit in a right-hand
+   column that collapses under the content on narrow screens.
+   ========================================================================== */
+
+.ab-admin-tools {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.ab-admin-tool {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid transparent;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-body); text-decoration: none;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+.ab-admin-tool:hover {
+  border-color: var(--indigo-300);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+  color: var(--text-body);
+}
+.ab-admin-tool:hover > .ab-i {
+  color: var(--indigo-600);
+  transform: translateX(3px);
+}
+.ab-admin-tool-icon {
+  flex: 0 0 auto; display: grid; place-items: center;
+  width: 44px; height: 44px; border-radius: var(--radius-md);
+  background: var(--surface-tint); color: var(--indigo-600);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.ab-admin-tool:hover .ab-admin-tool-icon {
+  background: var(--indigo-100);
+}
+.ab-admin-tool-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1 1 auto; }
+.ab-admin-tool-title { font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display); color: var(--text-strong); }
+.ab-admin-tool > .ab-i { color: var(--text-subtle); transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+/* A tool cell that is not a link: same shape, no affordance it cannot honour. */
+.ab-admin-tool--static { align-items: flex-start; cursor: default; }
+.ab-admin-tool--static:hover {
+  border-color: transparent; box-shadow: var(--shadow-sm); transform: none;
+}
+.ab-admin-tool--static .ab-admin-tool-text { gap: var(--space-3); }
+.ab-admin-tool--static .ab-select { width: 100%; }
+/* Filter/search bars above an admin list. */
+.ab-admin-search {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3);
+  min-width: 0;
+}
+.ab-admin-search .ab-field { min-width: 180px; }
+.ab-admin-search .ab-grow { flex: 1 1 240px; }
+.ab-admin-search .ab-btn {
+  height: var(--control-h-input);
+  min-height: var(--control-h-input);
+}
+
+/* Two-column form grid inside the admin dialogs. */
+.ab-admin-grid {
+  display: grid; gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+/* One row of an admin list: content left, the actions that apply to it right. */
+.ab-admin-row {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4); min-width: 0;
+}
+.ab-admin-row-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1 1 auto; }
+.ab-admin-row-title {
+  font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  margin: 0; overflow-wrap: anywhere;
+}
+.ab-admin-row-side {
+  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-start;
+}
+@media (min-width: 760px) {
+  .ab-admin-row { flex-direction: row; align-items: flex-start; gap: var(--space-4); }
+  .ab-admin-row-side { flex: 0 0 auto; flex-direction: column; align-items: stretch; width: 168px; }
+  .ab-admin-row-side .ab-btn { width: 100%; justify-content: flex-start; }
+}
+
+/* One candidate inside a match dialog. */
+.ab-admin-cand {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-page);
+  min-width: 0;
+}
+.ab-admin-cand-score { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: 0 0 auto; }
+
+/* Map preview container for region geometry */
+.ab-map-preview {
+  width: 100%;
+  height: 280px;
+  border-radius: var(--radius-md);
+  border: var(--border-w) solid var(--border-default);
+  overflow: hidden;
+  background: var(--surface-sunken);
+  position: relative;
+}
+.ab-map-preview .leaflet-container {
+  font-family: inherit;
+}
+
+/* Two-column polygon JSON and map split layout */
+.ab-geo-split {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: 1fr;
+}
+@media (min-width: 760px) {
+  .ab-geo-split {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+  .ab-geo-split .ab-field {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .ab-geo-split .ab-textarea {
+    flex: 1 1 auto;
+    min-height: 280px;
+    height: 100%;
+  }
+  .ab-geo-split .ab-map-preview {
+    flex: 1 1 auto;
+    min-height: 280px;
+    height: 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Mapping proposal score and comparison map
+   -------------------------------------------------------------------------- */
+.ab-proposal-score {
+  padding: var(--space-2) var(--space-3);
+  font: var(--fw-bold) var(--fs-xl)/1 var(--font-display);
+  letter-spacing: var(--ls-tight);
+}
+.ab-proposal-score span {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.ab-proposal-distance-control {
+  appearance: none;
+  cursor: pointer;
+}
+.ab-proposal-distance-control__action {
+  padding-left: var(--space-1);
+  border-left: var(--border-w-hair) solid currentColor;
+  font-weight: var(--fw-bold);
+}
+
+.ab-proposal-map {
+  width: 100%;
+  height: 360px;
+  border-radius: var(--radius-md);
+  border: var(--border-w) solid var(--border-default);
+  overflow: hidden;
+  background: var(--surface-sunken);
+  position: relative;
+}
+@media (max-width: 600px) {
+  .ab-bed-opt { flex-basis: 100%; border-radius: var(--radius-md); }
+}
+@media (max-width: 600px) {
+  .ab-proposal-map { height: 260px; }
+}
+.ab-proposal-map .leaflet-container {
+  font-family: inherit;
+}
+
+.ab-proposal-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ab-proposal-map-legend > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ab-proposal-map-legend small {
+  font: var(--type-caption);
+  color: var(--text-muted);
+}
+
+.ab-proposal-map-warning {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warning-100);
+  border: var(--border-w) solid var(--warning-500);
+  color: var(--warning-700);
+  font: var(--type-caption);
+}
+
+.ab-proposal-location--derived {
+  font-style: italic;
+}
+
+/* ==========================================================================
+   26  Mapping workbench — the proposal card's score-band border and the
+   client-side pager (the pager anatomy itself is §18's .ab-pager).
+   ========================================================================== */
+
+.map-proposal { border-left: 4px solid var(--border-subtle); }
+.map-proposal--high { border-left-color: var(--success-500); }
+.map-proposal--mid { border-left-color: var(--brand); }
+.map-proposal--low { border-left-color: var(--warning-500); }
+
+/* ==========================================================================
+   25  Back-office (contract §4.9's operator console) — local shapes the
+   ab- vocabulary does not already cover. Everything else on this screen
+   reuses ab-card/ab-btnrow/ab-stack/ab-badge/dataStrip.
+   ========================================================================== */
+
+.bo-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-4); }
+.bo-panel--tint { background: var(--surface-tint); border-color: var(--border-subtle); }
+.bo-panel--tint .ab-eyebrow { color: var(--indigo-700); }
+
+.bo-quickform { flex: 1 1 auto; max-width: 480px; }
+
+.bo-callout { background: var(--surface-sunken); border-left: 4px solid var(--border-subtle); padding: var(--space-3); }
+.bo-callout--brand { border-left-color: var(--brand); }
+.bo-callout--success { border-left-color: var(--success-500); }
+.bo-callout--sm { padding: var(--space-2) var(--space-3); border-left-width: var(--border-w-thick); background: var(--surface-page); }
+.bo-dashed { background: var(--surface-sunken); border: var(--border-w) dashed var(--border-subtle); padding: var(--space-3); }
+
+.bo-modal-actions {
+  display: flex; flex-wrap: wrap; gap: var(--space-2);
+  justify-content: flex-end; margin-top: var(--space-3);
+}
+
+.bo-stack-xs { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bo-stack-xs--start { align-items: flex-start; }
+.bo-stack-xs--end { align-items: flex-end; }
+
+.bo-sar-preview { background: var(--surface-sunken); padding: var(--space-2) var(--space-3); }
+.bo-inset { background: var(--surface-sunken); padding: var(--space-3); }
+.bo-inset--center { text-align: center; }
+/* A form that prints server- or operator-typed tokens (a tenant, a supplier
+   error with a URL): one long word must wrap at 375px, not widen the dialog. */
+.bo-wrap { overflow-wrap: anywhere; }
+.bo-panel--sunken { background: var(--surface-sunken); }
+
+.bo-line-card { background: var(--surface-sunken); border: var(--border-w-hair) solid var(--border-subtle); }
+.bo-line-card--inactive { border-style: dashed; opacity: .75; }
+.bo-line-foot { align-items: center; border-top: var(--border-w-hair) solid var(--border-subtle); padding-top: var(--space-2); }
+
+.bo-card--dimmed { opacity: .75; }
+
+.bo-ledger { background: var(--surface-page); border-top: 2px solid var(--border-subtle); margin-top: var(--space-2); }
+
+.bo-msg-list {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  max-height: 400px; overflow-y: auto; padding: var(--space-2);
+  background: var(--surface-sunken); border-radius: var(--radius-md);
+}
+.bo-msg-empty { text-align: center; padding: var(--space-6); }
+.bo-msg-bubble { background: var(--surface-card); max-width: 85%; }
+.bo-msg-bubble--guest { align-self: flex-start; }
+.bo-msg-bubble--property { align-self: flex-end; }
+
+/* --- Mapping workbench: hotel proposal evidence, members, batch runs ------- */
+.map-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.map-filter { margin: 0; min-width: 0; }
+.map-filter .ab-select { width: 100%; }
+.map-ev { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); background: var(--surface-card); }
+.map-ev--none { border-style: dashed; }
+.map-ev-head { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-2); }
+.map-ev-ranks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.map-ev-rank { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.map-ev-rank .ab-caption { overflow-wrap: anywhere; }
+.map-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); background: var(--surface-tint); padding: var(--space-3); border-radius: var(--radius-md); }
+.map-side { min-width: 0; }
+.map-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.map-members { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.map-member { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: var(--space-3); display: grid; gap: var(--space-1); min-width: 0; }
+.map-member--anchor { border-color: var(--indigo-300, var(--border-default)); }
+.map-member-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.map-member-name { font-weight: var(--fw-bold); overflow-wrap: anywhere; }
+.map-member-meta { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.map-member-checks { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.map-member-checks .ab-badge { font-size: 11px; white-space: normal; text-align: left; }
+.map-run-cmd { display: grid; gap: var(--space-2); margin-top: var(--space-1); }
+.map-run-cmd code { display: block; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--surface-card); color: var(--text-default, inherit); font-size: var(--fs-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
+.map-run-broken { border-top: 1px solid currentColor; padding-top: var(--space-2); }
+.map-run-args { overflow-wrap: anywhere; max-width: 42ch; }
+.map-run-outcome { max-width: 60ch; overflow-wrap: anywhere; }
+.map-run-error { color: var(--danger-700); }
+
+/* A supplier's stay-term items (property page, Property information). */
+.ab-termlist { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1);
+  font: var(--type-body-sm); color: var(--text-body); overflow-wrap: anywhere; white-space: pre-line; }
+
+
+/* ==========================================================================
+   27  Session log (pages-sessions.js): one row per exchange, the whole row
+   opens it. The operation name is the row's real control (a plain-text
+   button), so keyboard focus lands on it and rings the whole row. The party
+   is a label, not a pill: nothing in the row looks like a second control.
+   ========================================================================== */
+
+.ab-sl-idrow { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ab-sl-idrow > h2 { overflow-wrap: anywhere; }
+.ab-sl-open {
+  appearance: none; border: 0; background: transparent; padding: 0; margin: 0;
+  display: inline-block; max-width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.ab-sl-open:focus-visible { outline: none; }
+.ab-sl-table tbody tr:has(.ab-sl-open:focus-visible) {
+  outline: 2px solid var(--focus-ring); outline-offset: -2px; background: var(--surface-sunken);
+}
+.ab-sl-table tbody tr.is-clickable:hover .ab-sl-open { text-decoration: underline; text-underline-offset: 2px; }
+.ab-sl-party {
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--info-700); white-space: nowrap;
+}
+.ab-sl-party--client { color: var(--indigo-700); }
+.ab-sl-party--note { color: var(--text-muted); }
+.ab-sl-note td { color: var(--text-muted); }
+.ab-sl-slowest { font-weight: var(--fw-bold); color: var(--text-strong); }
+.ab-sl-slowest .ab-caption { color: var(--warning-700); font-weight: var(--fw-regular); }
+.ab-sl-table td.ab-sl-chev { width: 40px; padding-left: 0; color: var(--text-subtle); }
+.ab-sl-chev .ab-i { min-width: 14px; }
+.ab-sl-parthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ab-sl-parthead .ab-btnrow { align-items: center; }
+/* Every line of the Operation cell is ONE line: the name, an error, the URL
+   (host and path only, the query counted, never shown). A long one is cut
+   with an ellipsis, so a 2 KB supplier URL never grows a row. The cap is in
+   ch on the lines, not the cell, because an auto-layout table sizes its
+   columns from their content and ignores a cell's max-width. */
+.ab-sl-opline, .ab-sl-url, .ab-sl-oneline { max-width: min(60ch, 100%); }
+.ab-sl-opline { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ab-sl-opline .ab-sl-open, .ab-sl-oneline, .ab-sl-urltext {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow-wrap: normal; word-break: normal;
+}
+.ab-sl-opline .ab-badge { flex: none; }
+.ab-sl-oneline { display: block; }
+.ab-sl-url { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; white-space: nowrap; }
+.ab-sl-qhint { flex: none; color: var(--text-subtle); }
+
+/* The exchange view: a REQUEST block and a RESPONSE block, each with a header
+   bar (label, direction arrow, key facts) and a left accent: a solid indigo
+   label for what went out, a solid teal label for what came back, dashed
+   neutral for a side never recorded. The response carries no status hue
+   (rose/red, green and amber read as an outcome); its outcome is the HTTP
+   status badge alone. The bar sticks to the top of the dialog's scroll area
+   while its block is in view (the negative top undoes the dialog body's
+   padding). */
+/* Screen-local teal accent for the RESPONSE block: no status meaning, a blue
+   leaning teal kept apart from the success green. */
+.ab-sl-block { --sl-teal-50: #E6F4F7; --sl-teal-600: #0E7C8A; --sl-teal-700: #0B6E7C; }
+.ab-sl-block {
+  border: var(--border-w-hair) solid var(--border-default);
+  border-left: 4px solid var(--sl-accent, var(--border-strong));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+.ab-sl-block--request { --sl-accent: var(--indigo-600); --sl-tint: var(--indigo-50); --sl-ink: var(--indigo-700); }
+.ab-sl-block--response { --sl-accent: var(--sl-teal-600); --sl-tint: var(--sl-teal-50); --sl-ink: var(--sl-teal-700); }
+.ab-sl-block--none {
+  --sl-accent: var(--neutral-400); --sl-tint: var(--neutral-100); --sl-ink: var(--neutral-700);
+  border-style: dashed; border-left-style: solid;
+}
+.ab-sl-blockhead {
+  position: sticky; top: calc(-1 * var(--space-5)); z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--sl-tint);
+  border-bottom: var(--border-w-hair) solid var(--border-default);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.ab-sl-block--none .ab-sl-blockhead { position: static; }
+.ab-sl-blocklabel {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 3px var(--space-2); border-radius: var(--radius-sm);
+  font: var(--type-eyebrow); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  background: var(--sl-ink); color: var(--neutral-0);
+}
+.ab-sl-blockfacts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; flex: 1 1 12rem; }
+.ab-sl-method { color: var(--text-strong); }
+.ab-sl-target {
+  min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--text-body);
+}
+.ab-sl-fact { display: inline-flex; align-items: center; gap: var(--space-1); font: var(--type-body-sm); color: var(--text-body); font-variant-numeric: tabular-nums; }
+.ab-sl-blockmeta { font: var(--type-caption); color: var(--text-muted); white-space: nowrap; }
+.ab-sl-blockbody { padding: var(--space-4); }
+.ab-sl-fullurl { overflow-wrap: anywhere; word-break: break-all; white-space: pre-wrap; }
+.ab-sl-error { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--danger-700); overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 899px) {
+  .ab-sl-table td.ab-sl-chev { display: none !important; }
+  .ab-sl-table tbody tr:has(.ab-sl-open:focus-visible) { outline-offset: 2px; }
+  .ab-sl-opline, .ab-sl-url, .ab-sl-oneline { max-width: 100%; }
+}
+@media (max-width: 599px) {
+  .ab-sl-blockhead { padding: var(--space-2) var(--space-3); }
+  .ab-sl-blockbody { padding: var(--space-3); }
+}

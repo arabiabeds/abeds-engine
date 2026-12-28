@@ -1,0 +1,14 @@
+# .NET build output — never committed.
+bin/
+obj/
+**/bin/
+**/obj/
+
+# NuGet / tooling leftovers
+*.user
+*.suo
+.vs/
+*.nupkg
+*.snupkg
+TestResults/
+BenchmarkDotNet.Artifacts/

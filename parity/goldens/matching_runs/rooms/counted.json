@@ -1,0 +1,126 @@
+{
+  "dry": {
+    "across": {
+      "Hotels": 6599,
+      "Candidates": 123257,
+      "Proposed": 2434,
+      "CodeLinked": 103,
+      "BaseName": 32,
+      "Similar": 412,
+      "Contested": 72,
+      "Held": 0,
+      "BaseBlocked": 661,
+      "Ambiguous": 1172,
+      "Duplicate": 4393,
+      "AutoApplied": 0,
+      "AutoAppliedSimilar": 0,
+      "AutoAppliedCode": 0,
+      "AutoAppliedBase": 0,
+      "AutoApplyFailed": 0,
+      "WouldApply": 0,
+      "Superseded": 0
+    },
+    "by_board": {
+      "Properties": 1422,
+      "Candidates": 13391,
+      "Groups": 10,
+      "GroupRooms": 10,
+      "Absorbed": 0,
+      "GroupsFailed": 0,
+      "Similar": 0,
+      "SimilarAbove": 0,
+      "Penalized": 0,
+      "SimilarApplied": 0,
+      "SimilarFailed": 0
+    },
+    "by_name": {
+      "Properties": 6706,
+      "Candidates": 50999,
+      "Groups": 376,
+      "GroupRooms": 1159,
+      "Absorbed": 0,
+      "GroupsFailed": 0,
+      "Similar": 2489,
+      "SimilarAbove": 1,
+      "Penalized": 6,
+      "SimilarApplied": 0,
+      "SimilarFailed": 0
+    },
+    "identical": {
+      "Properties": 34708,
+      "Families": 223,
+      "FamilyRooms": 474,
+      "Absorbed": 0,
+      "FamiliesFailed": 0
+    },
+    "rate_code": {
+      "Properties": 1480,
+      "Families": 263,
+      "FamilyRooms": 2646,
+      "Absorbed": 0,
+      "FamiliesFailed": 0
+    }
+  },
+  "real": {
+    "across": {
+      "Hotels": 6599,
+      "Candidates": 123257,
+      "Proposed": 2455,
+      "CodeLinked": 103,
+      "BaseName": 25,
+      "Similar": 413,
+      "Contested": 72,
+      "Held": 0,
+      "BaseBlocked": 632,
+      "Ambiguous": 1047,
+      "Duplicate": 1836,
+      "AutoApplied": 2583,
+      "AutoAppliedSimilar": 0,
+      "AutoAppliedCode": 103,
+      "AutoAppliedBase": 25,
+      "AutoApplyFailed": 0,
+      "WouldApply": 0,
+      "Superseded": 1
+    },
+    "by_board": {
+      "Properties": 1422,
+      "Candidates": 10745,
+      "Groups": 10,
+      "GroupRooms": 10,
+      "Absorbed": 10,
+      "GroupsFailed": 0,
+      "Similar": 0,
+      "SimilarAbove": 0,
+      "Penalized": 0,
+      "SimilarApplied": 0,
+      "SimilarFailed": 0
+    },
+    "by_name": {
+      "Properties": 6706,
+      "Candidates": 50999,
+      "Groups": 376,
+      "GroupRooms": 1159,
+      "Absorbed": 1159,
+      "GroupsFailed": 0,
+      "Similar": 2489,
+      "SimilarAbove": 1,
+      "Penalized": 6,
+      "SimilarApplied": 1,
+      "SimilarFailed": 0
+    },
+    "identical": {
+      "Properties": 34708,
+      "Families": 223,
+      "FamilyRooms": 474,
+      "Absorbed": 474,
+      "FamiliesFailed": 0
+    },
+    "rate_code": {
+      "Properties": 1480,
+      "Families": 263,
+      "FamilyRooms": 2646,
+      "Absorbed": 2646,
+      "FamiliesFailed": 0
+    }
+  }
+}

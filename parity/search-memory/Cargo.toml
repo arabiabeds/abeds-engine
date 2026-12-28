@@ -1,0 +1,23 @@
+[package]
+name = "search-memory"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+abeds-search = { path = "../../crates/search" }
+jiff = "1"
+libc = "0.2"
+mimalloc = { version = "0.1", optional = true }
+tikv-jemallocator = { version = "0.6", optional = true }
+serde = { version = "1", features = ["derive", "rc"] }
+# Without float_roundtrip a decimal can be read one bit off, prices included.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# The allocator to measure with; jemalloc, the application's, is the default. The framework comes with mimalloc.
+[features]
+default = ["jemalloc"]
+mimalloc = ["dep:mimalloc"]
+jemalloc = ["dep:tikv-jemallocator"]
+system = []

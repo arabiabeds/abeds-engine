@@ -1,0 +1,89 @@
+{
+  "supplier": "jolly-tur",
+  "display_name": "Jolly Tur",
+  "input": {
+    "path": "data/jolly-tur/portfolio.xlsx",
+    "format": "xlsx",
+    "sheet": 1,
+    "has_header": true,
+    "columns": {
+      "external_id": "external_id",
+      "name": "name",
+      "lat": "lat",
+      "lon": "lon"
+    }
+  },
+  "countries": [
+    "TR",
+    "CY"
+  ],
+  "code_namespaces": [
+    "expedia_rapid"
+  ],
+  "code_verify_radius_m": 500,
+  "thresholds": {
+    "algo_min": 62,
+    "accept": 85,
+    "review": 55,
+    "web_review_ceiling": 90
+  },
+  "data": {
+    "code_hits": "data/jolly-tur/code_hits.csv"
+  },
+  "work_dir": "work/jolly-tur",
+  "notes": "The positions come without their decimal point and without the zeros at the end, in one column: 37942333 is 37.942333, and 3660125 is 36.60125. The normalize step finds that out, so do not divide them by a fixed number. The ids are looked up in expedia_rapid and not in expedia: these are two numberings, and the ids of our Expedia hotels lie 191 m away in the first one and 139 km in the second.",
+  "last_run": {
+    "date": "2026-08-29",
+    "supplier_rows": 5862,
+    "anchored": {
+      "catalog_resolved": 5812,
+      "uncorroborated": 44,
+      "none": 6
+    },
+    "matched": 5059,
+    "matched_share": "86.3%",
+    "confidence_ge_90": 4724,
+    "confidence_ge_90_share": "80.6%",
+    "verdicts": {
+      "auto_accept": 4809,
+      "review": 250,
+      "no_match": 803
+    },
+    "agreement": {
+      "agree": 4787,
+      "both_none": 683,
+      "algo_only": 286,
+      "conflict": 61,
+      "llm_only": 45
+    },
+    "code_stage": {
+      "ids_with_any_hit": 5728,
+      "code_pairs": 20971,
+      "mean_deviation_km": 5272,
+      "pairs_within_500m": 2,
+      "accepted": 0,
+      "note": "every hit was a coincidence of numbers, and the distance gave all of them away"
+    },
+    "overture": {
+      "accommodation_pois": 55783,
+      "rows_enriched": 4429,
+      "rows_with_phone": 4312,
+      "aliases_used": 392,
+      "phone_corroborations": 2137
+    },
+    "web_arbitration": {
+      "eligible_rows": 509,
+      "judged": 180,
+      "confirmed": 143,
+      "refuted": 33,
+      "unclear": 4
+    },
+    "top1_score_distribution": {
+      "ge_0.95": 4382,
+      "ge_0.90": 4601,
+      "ge_0.85": 4717,
+      "ge_0.62": 5118
+    },
+    "catalog_scope": "Against the whole catalogue of 780,684 properties. Against those in Turkey and Cyprus only, 5,041 were matched on the same day, and 4,724 of them with a confidence of 90 or more."
+  }
+}

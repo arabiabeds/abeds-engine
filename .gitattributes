@@ -1,0 +1,11 @@
+* text=auto eol=lf
+# Taken from the Go service or recorded from it: byte for byte.
+/resources/web/** -text
+/parity/goldens/** -text
+
+*.css diff=css
+*.html diff=html
+*.md diff=markdown
+*.rs diff=rust
+
+/CONTRIBUTING.md export-ignore

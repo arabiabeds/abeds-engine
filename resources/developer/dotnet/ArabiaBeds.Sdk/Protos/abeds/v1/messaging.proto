@@ -1,0 +1,87 @@
+// Hotel Messaging Center: guest <-> property messages on a booking.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Messages attached to an itinerary.
+service MessagingService {
+  // Full thread of one itinerary, oldest first.
+  // Mirrors GET /client/v1/bookings/{itinerary_id}/messages.
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // Post a guest message; the simulated property reply comes back as
+  // `auto_reply`. Mirrors POST /client/v1/bookings/{itinerary_id}/messages.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+}
+
+// One message in an itinerary thread.
+message Message {
+  // Surrogate message id ("TEST-msg-..." in test mode).
+  string message_id = 1;
+  // Itinerary the message belongs to.
+  string itinerary_id = 2;
+  // Who sent it: "GUEST", "PROPERTY" or "SYSTEM".
+  string sender_type = 3;
+  // Display name of the sender, e.g. "Front Desk".
+  string sender_name = 4;
+  // Message body, 1-2000 characters.
+  string message_text = 5;
+  // Category: GENERAL, CHECKIN, ROOM_REQUEST, TRANSFER or SPECIAL_REQUEST.
+  string category = 6;
+  // Creation time, RFC3339 UTC.
+  string created_at = 7;
+}
+
+// Request for MessagingService.ListMessages.
+message ListMessagesRequest {
+  // Itinerary whose thread to read.
+  string itinerary_id = 1;
+  // Page size; 0 = the whole thread.
+  int32 limit = 2;
+  // Zero-based row offset.
+  int32 offset = 3;
+}
+
+// Response for MessagingService.ListMessages.
+message ListMessagesResponse {
+  // Echo of the itinerary id.
+  string itinerary_id = 1;
+  // Total messages in the thread.
+  int32 total_messages = 2;
+  // The messages, ordered oldest to newest.
+  repeated Message messages = 3;
+}
+
+// Request for MessagingService.SendMessage.
+message SendMessageRequest {
+  // Itinerary to post to. Unknown itinerary -> NOT_FOUND.
+  string itinerary_id = 1;
+  // Message body, required, 1-2000 characters.
+  string message_text = 2;
+  // Category: GENERAL, CHECKIN, ROOM_REQUEST, TRANSFER or SPECIAL_REQUEST.
+  // Anything else -> INVALID_ARGUMENT.
+  string category = 3;
+  // Sender type; only "GUEST" is accepted from partners.
+  string sender_type = 4;
+  // Display name of the sender.
+  string sender_name = 5;
+}
+
+// Response for MessagingService.SendMessage.
+message SendMessageResponse {
+  // Always true on OK.
+  bool success = 1;
+  // True when nothing was written because of a `test` mode credential.
+  bool test_mode = 2;
+  // Id of the stored guest message.
+  string message_id = 3;
+  // Echo of the itinerary id.
+  string itinerary_id = 4;
+  // The stored guest message.
+  Message message = 5;
+  // The simulated property reply, absent when the property did not reply.
+  optional Message auto_reply = 6;
+}

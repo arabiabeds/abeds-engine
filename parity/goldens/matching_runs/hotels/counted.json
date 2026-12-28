@@ -1,0 +1,184 @@
+{
+  "dry": {
+    "SupplierPairs": 10,
+    "Legs": [
+      {
+        "Source": "juniper",
+        "Target": "expedia"
+      },
+      {
+        "Source": "hyperguest",
+        "Target": "expedia"
+      },
+      {
+        "Source": "hyperguest",
+        "Target": "juniper"
+      },
+      {
+        "Source": "iol",
+        "Target": "expedia"
+      },
+      {
+        "Source": "iol",
+        "Target": "juniper"
+      },
+      {
+        "Source": "iol",
+        "Target": "hyperguest"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "expedia"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "juniper"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "hyperguest"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "iol"
+      }
+    ],
+    "Batches": 3,
+    "Examined": 1073,
+    "Proposed": 197,
+    "Rejected": 18,
+    "AutoApplied": 51,
+    "AutoApplyFailed": 0,
+    "AutoApplySkipped": 11,
+    "SkippedLegs": [
+      {
+        "Source": "hyperguest",
+        "Target": "expedia"
+      },
+      {
+        "Source": "hyperguest",
+        "Target": "juniper"
+      }
+    ],
+    "Passes": 1,
+    "AutoApplyHeld": 7,
+    "Superseded": 0,
+    "SharedPhones": 2229,
+    "CityPairs": 223,
+    "SuspectCoords": 558,
+    "ImageHashed": 1330,
+    "GenericImages": 51,
+    "PlacesResolved": 1247,
+    "BuildingsAssigned": 1071,
+    "PendingApplied": 0,
+    "PendingSkipped": 0,
+    "PendingFailed": 0,
+    "PendingHeld": 0,
+    "ReverseChecked": 67,
+    "MutualBest": 62,
+    "Twins": 10,
+    "HeldClass": 0,
+    "HeldVeto": 2,
+    "HeldNotMutual": 5,
+    "ClusterProposals": 71,
+    "Retired": 0,
+    "EvidenceWritten": 0,
+    "EvidenceFailed": 0,
+    "EvidenceError": ""
+  },
+  "real": {
+    "SupplierPairs": 10,
+    "Legs": [
+      {
+        "Source": "juniper",
+        "Target": "expedia"
+      },
+      {
+        "Source": "hyperguest",
+        "Target": "expedia"
+      },
+      {
+        "Source": "hyperguest",
+        "Target": "juniper"
+      },
+      {
+        "Source": "iol",
+        "Target": "expedia"
+      },
+      {
+        "Source": "iol",
+        "Target": "juniper"
+      },
+      {
+        "Source": "iol",
+        "Target": "hyperguest"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "expedia"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "juniper"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "hyperguest"
+      },
+      {
+        "Source": "juniper_uat",
+        "Target": "iol"
+      }
+    ],
+    "Batches": 3,
+    "Examined": 1031,
+    "Proposed": 176,
+    "Rejected": 16,
+    "AutoApplied": 49,
+    "AutoApplyFailed": 0,
+    "AutoApplySkipped": 0,
+    "SkippedLegs": null,
+    "Passes": 2,
+    "AutoApplyHeld": 7,
+    "Superseded": 14,
+    "SharedPhones": 2229,
+    "CityPairs": 224,
+    "SuspectCoords": 558,
+    "ImageHashed": 1330,
+    "GenericImages": 51,
+    "PlacesResolved": 1247,
+    "BuildingsAssigned": 1071,
+    "PendingApplied": 81,
+    "PendingSkipped": 5,
+    "PendingFailed": 1,
+    "PendingHeld": 72,
+    "ReverseChecked": 57,
+    "MutualBest": 52,
+    "Twins": 9,
+    "HeldClass": 0,
+    "HeldVeto": 2,
+    "HeldNotMutual": 5,
+    "ClusterProposals": 69,
+    "Retired": 0,
+    "EvidenceWritten": 247,
+    "EvidenceFailed": 0,
+    "EvidenceError": ""
+  },
+  "waiting": {
+    "pages": 1,
+    "rows": 1452,
+    "reached": 1363,
+    "unreached": 57,
+    "no_leg": 32,
+    "mutual": 636,
+    "rank1": 820,
+    "vetoed": 3,
+    "written": 0,
+    "LastID": 9100021,
+    "legs": {
+      "hyperguest/expedia": 176,
+      "hyperguest/juniper": 61,
+      "juniper/expedia": 1126
+    }
+  }
+}

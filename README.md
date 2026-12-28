@@ -23,11 +23,22 @@ the open decisions are in [`docs/YOL-HARITASI.md`](docs/YOL-HARITASI.md) and [`d
 
 ## Look at it
 
+**On a local database**, with the people and bookings that are in it:
+
+    cp .env.example .env    # once: APP_KEY, SUPPLIER_CREDENTIALS_KEY, SESSION_SECRET, DATABASE_URL
+    cargo run
+
+The portal is then at `http://localhost:8000`, and with `RETAIL_HOST=retail.localhost` the agency product at
+`http://retail.localhost:8000`. The names and passwords are those of the Go service on the same database. A search finds no
+rooms there, because the suppliers are not part of this project. Never put the address of the live database into `.env`.
+
+**With made-up suppliers**, to search, book and cancel:
+
     docker start abeds-engine-db
     cargo test --workspace --test serve -- --ignored
 
 The portal is then at `http://127.0.0.1:8124` and the agency product at `http://retail.localhost:8124`, on a test copy
-of the catalogue and with made-up suppliers. [`parity/browser/`](parity/browser/) has the names and the password, and
+of the catalogue. [`parity/browser/`](parity/browser/) has the names and the password, and
 [`parity/`](parity/README.md) the way to that copy.
 
 The current system is `booking-engine` with `supplier-integrations-library`. Both stay in service

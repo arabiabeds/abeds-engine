@@ -1,0 +1,520 @@
+/* ============================================================================
+   arabiabeds partner portal — /dev developer documentation
+   ----------------------------------------------------------------------------
+   Page-specific components only. Everything structural (shell, rail, buttons,
+   cards, tables, badges, alerts, code bars, JSON viewer) comes from app.css.
+   Depends on brand/tokens-*.css. No hardcoded colour, radius, shadow or
+   duration that a token already covers.
+
+   Structure
+     01  Skip link
+     02  Doc layout & table of contents
+     03  Prose rhythm
+     04  Endpoint blocks & verb chips
+     05  Code blocks
+     06  Language tabs
+     07  Credentials & signature panels
+     08  Tooling: Postman card, gRPC feature panel
+     09  Changelog
+     10  Responsive escalation
+   ========================================================================== */
+
+/* ==========================================================================
+   01  Skip link
+   ========================================================================== */
+
+.dev-skip {
+  position: fixed; z-index: 140; top: var(--space-2); left: var(--space-2);
+  transform: translateY(calc(-100% - var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-inverse-deep); color: var(--neutral-0);
+  font: var(--type-label); text-decoration: none;
+  transition: transform var(--dur) var(--ease-out);
+}
+/* The shadow only exists while the link is on screen — parked off the top of
+   the viewport it would otherwise cast a grey smudge over the top bar. */
+.dev-skip:focus-visible { transform: none; color: var(--neutral-0); box-shadow: var(--shadow-lg); }
+
+/* ==========================================================================
+   02  Doc layout & table of contents
+   ========================================================================== */
+
+/* One column until 1000px, and a plain block rather than a one-column grid: the
+   contents bar is sticky, and a grid item only sticks within its own row.
+   --dev-anchor is where an anchor jump puts a heading: clear of the top bar
+   and, below 1000px, of the contents bar. The scroll-spy reads it too. */
+:root { --dev-anchor: calc(var(--topbar-h) + 60px + var(--space-4)); }
+/* The nav rail is off-canvas at every width (app.css §02), so the document
+   column takes the reading width the viewport actually offers. Prose inside it
+   is still capped at 68ch — this width is for tables, endpoint cards and code
+   listings, which were the blocks being squeezed. */
+.dev-doc { min-width: 0; max-width: var(--container-lg); }
+
+/* --- the TOC is a <details> on mobile and an always-open rail on desktop ---
+   Below 1000px it stays under the top bar as one row that names the section
+   being read and drops the list over the page. The document is tens of
+   thousands of pixels long there; a list left at its top is out of reach. */
+.dev-rail {
+  position: sticky; top: var(--topbar-h); z-index: 40;
+  min-width: 0;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--page-pad-sm)) var(--space-5);
+  padding: var(--space-2) var(--page-pad-sm);
+  background: var(--surface-sunken);
+}
+.dev-toc {
+  position: relative;
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+.dev-toc-summary {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 44px; padding: var(--space-2) var(--space-4);
+  list-style: none; cursor: pointer; white-space: nowrap;
+  font: var(--type-label); color: var(--text-strong);
+}
+.dev-toc-summary::-webkit-details-marker { display: none; }
+.dev-toc-summary > .ab-i:first-child { color: var(--text-muted); }
+.dev-toc-summary .dev-toc-chev {
+  color: var(--text-muted);
+  transition: transform var(--dur) var(--ease-out);
+}
+.dev-toc[open] .dev-toc-summary .dev-toc-chev { transform: rotate(180deg); }
+.dev-toc-now {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-weight: var(--fw-regular); color: var(--text-muted);
+}
+
+.dev-toc-nav {
+  position: absolute; top: calc(100% + var(--space-1)); left: 0; right: 0;
+  max-height: calc(100vh - var(--topbar-h) - 80px); overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+  background: var(--surface-card);
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.dev-toc-list, .dev-toc-sub { list-style: none; margin: 0; padding: 0; }
+.dev-toc-list > li { min-width: 0; }
+.dev-toc-list a, .dev-toc-sub a {
+  display: block; padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font: var(--type-body-sm); color: var(--text-body);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+.dev-toc-list a:hover, .dev-toc-sub a:hover { background: var(--surface-tint); color: var(--text-strong); }
+.dev-toc-list a[aria-current="true"], .dev-toc-sub a[aria-current="true"] {
+  background: var(--surface-tint); color: var(--indigo-700); font-weight: var(--fw-bold);
+}
+.dev-toc-row { display: flex; align-items: center; gap: var(--space-1); }
+.dev-toc-row > a { flex: 1 1 auto; }
+.dev-toc-toggle {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  flex: 0 0 auto; width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-sm); color: var(--text-muted);
+  transition: background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+.dev-toc-toggle:hover { background: var(--neutral-100); color: var(--text-strong); }
+.dev-toc-toggle .ab-i { transition: transform var(--dur) var(--ease-out); }
+.dev-toc-toggle[aria-expanded="true"] .ab-i { transform: rotate(180deg); }
+.dev-toc-sub {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-left: var(--space-3);
+  border-left: var(--border-w-hair) solid var(--border-subtle);
+}
+.dev-toc-sub a { font: var(--type-caption); color: var(--text-muted); }
+.dev-toc-sub a:hover { color: var(--text-strong); }
+
+/* ==========================================================================
+   03  Prose rhythm
+   ========================================================================== */
+
+.dev-doc > * + * { margin-top: var(--space-9); }
+
+.dev-hero { display: flex; flex-direction: column; gap: var(--space-4); }
+.dev-hero h1 { font: var(--fw-bold) var(--fs-2xl)/1.15 var(--font-display); letter-spacing: var(--ls-tight); }
+.dev-hero .ab-lead { max-width: 62ch; }
+.dev-hero-tags { margin-top: var(--space-1); }
+.dev-hero-tags > .ab-tag { text-decoration: none; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.dev-hero-tags > .ab-tag:hover { border-color: var(--border-brand); background: var(--surface-tint); }
+
+.dev-sec { scroll-margin-top: var(--dev-anchor); }
+.dev-sec > * + * { margin-top: var(--space-4); }
+.dev-sec > * + h3, .dev-sec > * + h4 { margin-top: var(--space-7); }
+.dev-sec > .ab-sec + h3, .dev-sec > .ab-sec + h4 { margin-top: var(--space-4); }
+.dev-sec > h3 + *, .dev-sec > h4 + * { margin-top: var(--space-3); }
+
+/* The house section header (title + hairline), with a real title in place of
+   the eyebrow: in a document this long the section name has to outrank the
+   subheads under it. An endpoint group sits one step below a section. */
+.dev-sec > .ab-sec > .ab-sec-title {
+  flex: 0 1 auto; min-width: 0;
+  font: var(--fw-bold) var(--fs-xl)/1.25 var(--font-display);
+  letter-spacing: var(--ls-tight); text-transform: none; color: var(--text-strong);
+}
+.dev-sec > .ab-sec > .dev-group-title { font-size: var(--fs-lg); }
+.dev-group-title { display: flex; align-items: center; gap: var(--space-2); }
+.dev-group-title > .ab-i { color: var(--indigo-400); }
+
+.dev-h3 {
+  font: var(--fw-bold) var(--fs-md)/1.3 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+  scroll-margin-top: var(--dev-anchor);
+}
+.dev-h4 {
+  font: var(--fw-bold) var(--fs-base)/1.3 var(--font-display);
+  color: var(--text-strong);
+  scroll-margin-top: var(--dev-anchor);
+}
+.dev-h5 { font: var(--type-label); color: var(--text-strong); }
+
+.dev-p { font: var(--type-body); color: var(--text-body); max-width: 68ch; }
+.dev-note, .dev-doc .ab-caption { max-width: 68ch; }
+.dev-doc .ab-alert > span { max-width: 75ch; }
+
+/* Prose links stay indigo — rose is reserved for the one primary action. */
+.dev-doc a:not(.ab-btn, .ab-tag) {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--border-default);
+  text-decoration-thickness: var(--border-w-hair);
+  text-underline-offset: .18em;
+}
+.dev-doc a:not(.ab-btn, .ab-tag):hover { color: var(--indigo-500); text-decoration-color: currentColor; }
+
+.dev-ol, .dev-steps {
+  margin-bottom: 0; padding-left: var(--space-6);
+  display: flex; flex-direction: column; gap: var(--space-2);
+  font: var(--type-body); color: var(--text-body);
+  max-width: 68ch;
+}
+.dev-ol li::marker { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* The steps carry code listings, which take the full column; their prose is
+   capped by .dev-p. */
+.dev-steps { gap: var(--space-6); padding-left: var(--space-7); max-width: none; }
+.dev-step > * + * { margin-top: var(--space-3); }
+.dev-step::marker { font: var(--fw-bold) var(--fs-md) var(--font-display); color: var(--indigo-400); }
+
+/* Inline code */
+.dev-code-inline {
+  font-family: var(--font-mono); font-size: .92em;
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--surface-tint); color: var(--indigo-700);
+  overflow-wrap: anywhere;
+}
+.dev-break { overflow-wrap: anywhere; word-break: break-all; text-wrap: balance; }
+
+/* Table cells hold a lot of inline code; keep them readable, never wide. */
+.dev-doc .ab-table { min-width: 0; }
+.dev-doc .ab-table td { vertical-align: top; }
+.dev-doc .ab-table th:first-child, .dev-doc .ab-table td:first-child { white-space: normal; }
+.dev-doc .ab-table caption { caption-side: top; }
+.dev-doc .ab-table .ab-td-strong { line-height: var(--lh-body); }
+
+/* Field tables: the first column is an identifier the reader types, so it is
+   set as code. A default is a value, not a figure to compare down a column. */
+.dev-fields .ab-td-strong { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.dev-doc .dev-fields td.ab-num { text-align: left; }
+
+/* A stacked row (app.css, below 900px) keeps its short facts on one line, each
+   after its own label, with the name above and the notes below. */
+@media (max-width: 899px) {
+  .dev-fields tr { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+  .dev-fields td { flex: 1 1 100%; }
+  .dev-fields td[data-label] { flex: 0 1 auto; width: auto; }
+  .dev-fields td[data-label]::before { display: inline; margin-right: var(--space-1); }
+}
+@media (min-width: 900px) {
+  .dev-doc .ab-table td:first-child .dev-code-inline, .dev-fields td:not(:last-child) { white-space: nowrap; }
+}
+
+/* The base URL strip: its values are addresses, and on a phone the two parts
+   stack as rows. */
+.dev-doc .ab-strip-seg-val { font-family: var(--font-mono); }
+@media (max-width: 759px) {
+  .dev-doc .ab-strip { flex-direction: column; }
+  .dev-doc .ab-strip-seg { flex: 0 0 auto; border-right: 0; }
+  .dev-doc .ab-strip-seg + .ab-strip-seg { border-top: var(--border-w-hair) solid var(--border-subtle); }
+}
+
+/* ==========================================================================
+   04  Endpoint blocks & verb chips
+   ========================================================================== */
+
+.dev-ep {
+  border: var(--border-w-hair) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  padding: var(--space-4);
+  min-width: 0;
+  scroll-margin-top: var(--dev-anchor);
+}
+.dev-ep > * + * { margin-top: var(--space-4); }
+.dev-ep-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.dev-ep-purpose { font: var(--type-body-sm); color: var(--text-body); max-width: 68ch; }
+.dev-ep-purpose + .ab-tablewrap { margin-top: var(--space-4); }
+.dev-ep-pair { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); }
+
+.dev-verb {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  font: var(--fw-bold) var(--fs-3xs)/1.3 var(--font-mono);
+  letter-spacing: var(--ls-caps); text-transform: uppercase;
+  background: var(--neutral-100); color: var(--text-body);
+}
+.dev-verb--get    { background: var(--info-100);    color: var(--info-700); }
+.dev-verb--post   { background: var(--success-100); color: var(--success-700); }
+.dev-verb--put    { background: var(--warning-100); color: var(--warning-700); }
+.dev-verb--delete { background: var(--danger-100);  color: var(--danger-700); }
+
+.dev-ep-path {
+  font-family: var(--font-mono); font-size: var(--fs-sm);
+  color: var(--text-strong);
+  overflow-wrap: anywhere; min-width: 0;
+}
+
+/* ==========================================================================
+   05  Code blocks
+   ========================================================================== */
+
+.dev-codeblock { min-width: 0; border-radius: var(--radius-md); overflow: hidden; }
+/* Titles name paths and error codes, which are case-sensitive: no capitals. */
+.dev-codeblock .ab-codebar {
+  border-radius: 0;
+  font: var(--type-label); letter-spacing: 0; text-transform: none;
+}
+.dev-codeblock .ab-copybtn {
+  position: relative; flex: 0 0 auto;
+  font: var(--fw-bold) var(--fs-2xs)/1.3 var(--font-display); letter-spacing: 0; text-transform: none;
+}
+.dev-codeblock > pre:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.dev-codeblock .ab-codebar > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Non-JSON listings (shell, JavaScript, C#) — same surface as .ab-json so the
+   dev docs read as one code family. */
+.dev-pre {
+  margin: 0; padding: var(--space-4);
+  background: var(--indigo-900); color: var(--indigo-100);
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.6;
+  white-space: pre; tab-size: 2;
+  overflow-x: auto; overflow-y: auto;
+  max-height: 460px;
+  -webkit-overflow-scrolling: touch;
+}
+.dev-codeblock > .dev-pre, .dev-codeblock > .ab-json { border-radius: 0; }
+.ab-copybtn[data-copied="true"] { background: var(--success-500); border-color: var(--success-500); }
+
+/* ==========================================================================
+   06  Language tabs
+   ========================================================================== */
+
+.dev-tabs { min-width: 0; }
+/* The language tabs keep the scrolling behaviour they were built with, rather
+   than the wrapping `.ab-seg` now has: they sit inside a code block, where a
+   second row of tabs reads as a second control. `flex-wrap: nowrap` is explicit
+   so the base rule changing cannot silently rewrap them. */
+.dev-tablist {
+  max-width: 100%; overflow-x: auto; margin-bottom: var(--space-3);
+  flex-wrap: nowrap; scrollbar-width: thin;
+}
+.dev-tablist > button[aria-selected="true"] {
+  background: var(--surface-page); color: var(--text-strong); box-shadow: var(--shadow-xs);
+}
+.dev-tablist > button { white-space: nowrap; }
+.dev-tabs > [role="tabpanel"] { min-width: 0; }
+.dev-tabs > [role="tabpanel"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ==========================================================================
+   07  Credentials & signature panels
+   ========================================================================== */
+
+.dev-creds > * + * { margin-top: var(--space-4); }
+.dev-creds-head { gap: var(--space-3); }
+.dev-creds-kv { gap: var(--space-3); }
+.dev-creds-val {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-2); min-width: 0;
+}
+.dev-creds-val .dev-code-inline { background: var(--surface-page); }
+.dev-creds-foot { max-width: 68ch; }
+
+.dev-sigbox > * + * { margin-top: var(--space-4); }
+.dev-sigbox .ab-kv-v { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+/* Label and value read as a pair, so the value starts beside its label instead
+   of at the far edge of a thousand-pixel panel. */
+@media (min-width: 640px) {
+  .dev-creds-kv .ab-kv-row, .dev-sigbox .ab-kv-row {
+    display: grid; grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: baseline; gap: var(--space-4);
+  }
+  .dev-creds-kv .ab-kv-row { align-items: center; }
+  .dev-sigbox .ab-kv-v { text-align: left; }
+}
+.dev-sigbox-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ==========================================================================
+   08  Tooling: Postman card, gRPC feature panel
+   ========================================================================== */
+
+/* Stacked, not side by side: the gRPC panel is several times the height of the
+   Postman card. */
+.dev-stack { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); }
+.dev-stack-card { min-width: 0; }
+.dev-card-title {
+  font: var(--fw-bold) var(--fs-lg)/1.25 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--text-strong);
+}
+
+.dev-grpc {
+  padding: var(--space-6);
+  box-shadow: var(--shadow-lg);
+  min-width: 0;
+}
+.dev-grpc > * + * { margin-top: var(--space-4); }
+.dev-grpc-top { display: flex; align-items: center; gap: var(--space-3); }
+.dev-grpc-icon {
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .12); color: var(--neutral-0);
+}
+.dev-grpc-title {
+  font: var(--fw-bold) var(--fs-xl)/1.2 var(--font-display);
+  letter-spacing: var(--ls-tight); color: var(--neutral-0);
+}
+.dev-grpc-lead { font: var(--type-body-sm); color: var(--indigo-100); max-width: 60ch; }
+.dev-grpc-actions { gap: var(--space-3); }
+.dev-grpc-code { border: var(--border-w-hair) solid rgba(255, 255, 255, .14); }
+.dev-grpc-code .ab-codebar { background: rgba(255, 255, 255, .1); color: var(--indigo-100); }
+.dev-grpc-code .dev-pre { background: var(--indigo-900); }
+
+.dev-grpc-facts {
+  list-style: none; margin-bottom: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--space-3);
+  font: var(--type-body-sm); color: var(--indigo-100);
+}
+.dev-grpc-facts > li {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--space-3);
+  align-items: start;
+}
+.dev-grpc-facts > li > .ab-i { margin-top: 4px; color: var(--indigo-200); }
+.dev-grpc code, .dev-grpc-facts code {
+  font-family: var(--font-mono); font-size: .92em;
+  padding: 1px var(--space-1); border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, .12); color: var(--neutral-0);
+}
+.dev-grpc a:not(.ab-btn, .ab-tag) { color: var(--neutral-0); text-decoration-color: rgba(255, 255, 255, .5); }
+.dev-grpc a:not(.ab-btn, .ab-tag):hover { color: var(--neutral-0); text-decoration-color: currentColor; }
+
+.dev-maptable {
+  width: 100%; border-collapse: collapse;
+  font: var(--type-body-sm); color: var(--indigo-100);
+}
+.dev-maptable caption {
+  caption-side: top; text-align: left;
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--indigo-200); padding-bottom: var(--space-2);
+}
+.dev-maptable th {
+  text-align: left; padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  font: var(--type-eyebrow); text-transform: uppercase; letter-spacing: var(--ls-caps);
+  color: var(--indigo-200);
+  border-bottom: var(--border-w-hair) solid rgba(255, 255, 255, .18);
+}
+.dev-maptable td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: var(--border-w-hair) solid rgba(255, 255, 255, .1);
+  overflow-wrap: anywhere;
+}
+.dev-maptable tr:last-child td { border-bottom: 0; }
+
+/* ==========================================================================
+   09  Changelog
+   ========================================================================== */
+
+.dev-changelog-list {
+  margin-bottom: 0; display: flex; flex-wrap: wrap; gap: var(--space-6);
+}
+.dev-changelog-list dt { margin-bottom: var(--space-1); }
+.dev-changelog-list dd {
+  margin: 0; font: var(--type-label); color: var(--text-strong);
+}
+
+/* ==========================================================================
+   10  Responsive escalation
+   ========================================================================== */
+
+/* --- a finger: every control of the page takes a full-size tap ----------- */
+@media (max-width: 999px), (pointer: coarse) {
+  .dev-toc-list a, .dev-toc-sub a { display: flex; align-items: center; min-height: 44px; }
+  .dev-toc-toggle { width: 44px; height: 44px; }
+  .dev-tablist > button { min-height: 44px; }
+  .dev-hero-tags > .ab-tag { min-height: 44px; }
+  .dev-codeblock .ab-copybtn { min-height: 32px; }
+  .dev-codeblock .ab-copybtn::after { content: ""; position: absolute; inset: -6px; }
+}
+
+/* --- below 640px a top bar action is an icon-sized square (app.css) ------- */
+@media (max-width: 639px) {
+  .ab-topbar-actions > .ab-btn > span { display: none; }
+}
+
+/* --- 900px ---------------------------------------------------------------- */
+@media (min-width: 900px) {
+  .dev-hero h1 { font: var(--fw-bold) var(--fs-3xl)/1.15 var(--font-display); letter-spacing: var(--ls-tight); }
+  .dev-ep { padding: var(--space-5); }
+  .dev-grpc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); align-items: start; }
+  .dev-grpc > * { grid-column: 1 / -1; }
+  .dev-grpc > .dev-grpc-facts { grid-column: 1; margin-top: var(--space-5); }
+  .dev-grpc > .dev-maptable { grid-column: 2; margin-top: var(--space-5); }
+}
+
+/* --- 1000px: sticky table of contents beside the reading column ----------- */
+@media (min-width: 1000px) {
+  :root { --dev-anchor: calc(var(--topbar-h-lg) + var(--space-6)); }
+  .dev-layout {
+    display: grid; gap: var(--gutter); align-items: start;
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .dev-rail {
+    top: calc(var(--topbar-h-lg) + var(--space-7)); z-index: auto;
+    margin: 0; padding: 0; background: transparent;
+    max-height: calc(100vh - var(--topbar-h-lg) - var(--space-7) - var(--space-4));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .dev-toc { border: 0; background: transparent; }
+  .dev-toc[open] .dev-toc-summary { display: none; }
+  .dev-toc-nav {
+    position: static; max-height: none; overflow: visible;
+    padding: 0 0 var(--space-4);
+    border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  }
+  .dev-toc-list { border-left: var(--border-w-hair) solid var(--border-subtle); padding-left: var(--space-2); }
+  .dev-toc-sub { border-left: 0; padding-left: var(--space-4); }
+}
+
+/* --- 1200px: a slightly wider TOC once the rail is full width ------------- */
+@media (min-width: 1200px) {
+  .dev-layout { grid-template-columns: 248px minmax(0, 1fr); gap: var(--gutter-loose); }
+}
+
+@media print {
+  .dev-rail, .dev-skip { display: none !important; }
+  .dev-doc { max-width: none; }
+  .dev-pre, .ab-json { max-height: none; }
+}

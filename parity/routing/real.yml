@@ -1,0 +1,45 @@
+# For image.sh: the image itself in the compose file of the server, with made-up settings, and the Traefik in front of it.
+services:
+  abeds-engine:
+    build: !reset null
+    image: ${IMAGE}
+    env_file: !reset null
+    # What a new Docker gives a container on many servers.
+    ulimits: { nofile: { soft: 1024, hard: 524288 } }
+    environment:
+      APP_KEY: ${APP_KEY}
+      APP_URL: https://new.example
+      RETAIL_HOST: agents.example
+      DATABASE_URL: postgres://postgres@abeds-engine-db/${DATABASE}
+      SESSION_SECRET: made-up-session-secret
+      SUPPLIER_CREDENTIALS_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+      API_CLIENTS: "made-up:made-up-secret:live:Made up"
+      PORTAL_USERS: "made-up:made-up-password:operator"
+      FX_RATES_URL: https://rates.example/
+    volumes: ["${VOUCHED}/${AUTHORITIES:-authorities.crt}:/etc/ssl/certs/ca-certificates.crt:ro"]
+    labels:
+      - parity=routing
+      # What Dokploy adds for the two hosts.
+      - traefik.http.routers.new-1-websecure.rule=Host(`new.example`) || Host(`agents.example`)
+      - traefik.http.routers.new-1-websecure.entrypoints=websecure
+      - traefik.http.routers.new-1-websecure.tls=true
+      - traefik.http.routers.new-1-websecure.service=new-1-websecure
+      - traefik.http.services.new-1-websecure.loadbalancer.server.port=8080
+
+  # Somebody whom the image calls. Their certificate is from an authority that only image.sh has added to its list.
+  rates:
+    image: python:3.12-alpine
+    command: [python, /made-up/rates.py]
+    volumes: ["${VOUCHED}:/made-up:ro"]
+    networks: { dokploy-network: { aliases: [rates.example] } }
+
+  traefik:
+    image: traefik:v3.6
+    command:
+      - --entrypoints.websecure.address=:443
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.constraints=Label(`parity`, `routing`)
+      - --log.level=ERROR
+    ports: ["127.0.0.1:18443:443"]
+    networks: [dokploy-network]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]

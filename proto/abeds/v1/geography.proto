@@ -1,0 +1,150 @@
+// Geography: regions and the destination autocomplete.
+// Mirrors the REST API v1.
+syntax = "proto3";
+
+package abeds.v1;
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// Region lookups and destination autocomplete.
+service GeographyService {
+  // Paged region search. Mirrors GET /client/v1/geography/regions.
+  rpc ListRegions(ListRegionsRequest) returns (ListRegionsResponse);
+  // One region, optionally with polygon / property ids / ancestors.
+  // Mirrors GET /client/v1/geography/regions/{region_id}.
+  rpc GetRegion(GetRegionRequest) returns (RegionDetail);
+  // Type-ahead over regions, cities and properties.
+  // Mirrors GET /client/v1/geography/autocomplete.
+  rpc Autocomplete(AutocompleteRequest) returns (AutocompleteResponse);
+}
+
+// A region (country, city, neighborhood, airport, point of interest...).
+message Region {
+  // Region id, e.g. "6053839".
+  string region_id = 1;
+  // Region type, e.g. "city", "country", "airport", "neighborhood".
+  string type = 2;
+  // Short name, e.g. "Dubai".
+  string name = 3;
+  // Fully qualified name, e.g. "Dubai, United Arab Emirates".
+  string name_full = 4;
+  // ISO 3166-1 alpha-2 country code, uppercase.
+  string country_code = 5;
+  // ISO 3166-2 subdivision code, may be empty.
+  string country_subdivision_code = 6;
+  // IATA code when the region is an airport, otherwise empty.
+  string iata_airport_code = 7;
+  // Centroid latitude in decimal degrees.
+  double center_latitude = 8;
+  // Centroid longitude in decimal degrees.
+  double center_longitude = 9;
+  // Number of properties associated with the region.
+  int64 property_count = 10;
+}
+
+// One region plus the optional expansions requested through `include`.
+// Fields 1-10 are numbered identically to Region on purpose.
+message RegionDetail {
+  // Region id.
+  string region_id = 1;
+  // Region type.
+  string type = 2;
+  // Short name.
+  string name = 3;
+  // Fully qualified name.
+  string name_full = 4;
+  // ISO 3166-1 alpha-2 country code.
+  string country_code = 5;
+  // ISO 3166-2 subdivision code.
+  string country_subdivision_code = 6;
+  // IATA airport code, when applicable.
+  string iata_airport_code = 7;
+  // Centroid latitude.
+  double center_latitude = 8;
+  // Centroid longitude.
+  double center_longitude = 9;
+  // Number of properties associated with the region.
+  int64 property_count = 10;
+
+  // GeoJSON geometry as an unparsed JSON string. Present only when the caller
+  // asked for `include=polygon`; absent otherwise (the REST field is null).
+  optional string polygon = 11;
+  // Property ids inside the region, capped at 5000. Populated only when the
+  // caller asked for `include=property_ids`.
+  repeated string property_ids = 12;
+  // Parent regions from the immediate parent upwards. Populated only when the
+  // caller asked for `include=ancestors`.
+  repeated Region ancestors = 13;
+}
+
+// Request for GeographyService.ListRegions.
+message ListRegionsRequest {
+  // Free-text match over name / name_full.
+  string q = 1;
+  // Region types to include; empty = all types.
+  repeated string type = 2;
+  // ISO 3166-1 alpha-2 country code filter.
+  string country_code = 3;
+  // Page size; 0 = default 50, clamped to 250.
+  int32 limit = 4;
+  // Zero-based row offset.
+  int32 offset = 5;
+}
+
+// Response for GeographyService.ListRegions.
+message ListRegionsResponse {
+  // Total rows matching the filters, ignoring paging.
+  int32 total = 1;
+  // Number of rows in `regions`.
+  int32 returned = 2;
+  // Effective page size.
+  int32 limit = 3;
+  // Effective offset.
+  int32 offset = 4;
+  // The page of results.
+  repeated Region regions = 5;
+}
+
+// Request for GeographyService.GetRegion.
+message GetRegionRequest {
+  // Region id. Unknown id -> NOT_FOUND.
+  string region_id = 1;
+  // Optional expansions: any of "polygon", "property_ids", "ancestors".
+  // Unknown values are ignored, never an error.
+  repeated string include = 2;
+}
+
+// Request for GeographyService.Autocomplete.
+message AutocompleteRequest {
+  // Search prefix. Fewer than 2 characters returns an empty list, not an error.
+  string q = 1;
+  // Maximum items to return; 0 = server default.
+  int32 limit = 2;
+}
+
+// One suggestion. Regions come first (max 5), then cities, then properties.
+message AutocompleteItem {
+  // Kind of suggestion: "region", "city" or "property".
+  string type = 1;
+  // Region id / city name / property id depending on `type`.
+  string id = 2;
+  // Primary display line, e.g. "Dubai".
+  string label = 3;
+  // Secondary display line, e.g. "United Arab Emirates".
+  string sublabel = 4;
+  // ISO 3166-1 alpha-2 country code.
+  string country_code = 5;
+  // Latitude of the suggestion, 0 when unknown.
+  double latitude = 6;
+  // Longitude of the suggestion, 0 when unknown.
+  double longitude = 7;
+  // Number of properties behind the suggestion, 0 when not applicable.
+  int64 property_count = 8;
+}
+
+// Response for GeographyService.Autocomplete.
+message AutocompleteResponse {
+  // Suggestions in display order.
+  repeated AutocompleteItem items = 1;
+}

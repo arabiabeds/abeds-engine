@@ -1,0 +1,3351 @@
+{
+  "info": {
+    "_postman_id": "9f6d21c4-3b7a-4c58-9d1e-7a2f8c4b6e50",
+    "name": "ArabiaBeds Partner API v1",
+    "version": "v1",
+    "description": "# ArabiaBeds Partner API v1\n\nHotel content, geography, live availability, booking, guest messaging and booking notifications in one JSON API.\n\n**Version.** This is version 1 of the ArabiaBeds Partner API (`/client/v1`). Within v1 we only make backward-compatible changes: new endpoints, new optional request fields, new response fields, new enum values where documented as open. Your client must ignore response fields it does not know. Anything that would break an existing integration ships as a new version (`/client/v2`) alongside v1.\n\n## Getting started\n\n1. Import this collection and the environment, and select the environment.\n2. Paste your **test** key and secret (portal → **API keys**) into `api_key` / `api_secret`. The environment ships with the public sandbox credential so it runs out of the box.\n3. Run **1. Health & account → Stats**. A `200` means key, secret and clock are right.\n4. *Run collection*: folders run in order and pass ids along in collection variables (search → prebook → book → read → message → cancel).\n\n## Base URL\n\n`https://engine.arabiabeds.online` (environment variable `base_url`). All paths start with `/client/v1`. Older `/api/v1` paths exist for legacy integrations; do not use them.\n\n## Authentication\n\nEvery request except `GET /client/v1/health` is signed:\n\n```\nAuthorization: ABEDS apikey=<api_key>,signature=<signature>,timestamp=<unix_seconds>\nsignature = SHA512(api_key + api_secret + timestamp)   // lowercase hex, no separators\n```\n\nThe collection's pre-request script does this for every request. The timestamp must be within ±300 s of our clock; otherwise you get `401 unauthorized` with `field: \"timestamp\"` and `details.skew_seconds`. Every authenticated response carries `X-Abeds-Mode: live|test`. CORS is open on `/client/v1/**`.\n\n## Test mode\n\nTest mode is a property of the key (`X-Abeds-Mode: test`), not a request flag.\n\n- Reads, including search, return **real** content and **real** live availability.\n- Prebook with a `rate_id` from your own search returns a `TEST-HOLD-…` token at the searched price; create with it returns a normal success payload with `\"test_mode\": true`, `TEST-` ids and status `CONFIRMED` or `PENDING`. No hotel is booked and nothing is stored.\n- Validation errors are identical to live. Test bookings always carry the guest name `Test Test`.\n- `GET` of a `TEST-` itinerary returns a deterministic synthetic record (not the hotel you booked).\n- `webhooks/simulate` is `403 forbidden` for test keys. A test prebook is one-time and expires with its rate (15 minutes after the search).\n\n## Booking flow\n\n1. `POST /client/v1/search/by-location` or `/search/by-property` → each rate has a `rate_id` (quotable for 15 minutes, with the key that searched). `occupancy` is adults per room; optional `children_ages` lists each child's age (0–17, at most 6).\n2. `POST /client/v1/bookings/prebook` with `{\"rate_id\": \"…\"}` → one-time `prebook_token`. A prebook is a price and availability check valid for 15 minutes; it does not block inventory. (`POST /client/v1/bookings/quote` is the same call; `hold_token` is a deprecated alias of `prebook_token` with the same value.) Optional `property_id`, `room_id`, `checkin`, `checkout`, `occupancy` must match the search if sent (else `409 conflict`).\n3. `POST /client/v1/bookings` with `prebook_token` and `guest` (optional `title` MR/MRS/MS and `birth_date`) → `CONFIRMED` or `PENDING` (on-request; the hotel confirms later).\n4. `GET`/`PUT`/`DELETE /client/v1/bookings/{itinerary_id}`, plus `cancel-penalties`, `notifications` and `messages`.\n\n## Business rules\n\n- Check-in today (UTC) or later; `checkout` after `checkin`; at most 30 nights. A past check-in is `422 rule_violation` (`field: \"checkin\"`); a bad `checkout` is `400 invalid_request` (`field: \"checkout\"`).\n- Non-refundable rates can be quoted and booked; refundability is a term of the rate.\n- Occupancy must not exceed the room's `max_occupancy`.\n\n## Prices\n\n`total_rate` is the amount charged for the stay, its included taxes inside it. When the supplier itemises its taxes and fees, `tax_lines` lists them (`included: false` lines are payable at the property, with `local_amount`/`local_currency` when the supplier states the hotel's own currency, and `type`/`category` -- ArabiaBeds' tax type the supplier's `name` is mapped to, an open vocabulary -- once the name is mapped), `taxes_and_fees` is their sum, `due_at_property` the part payable at the property and `total_with_taxes` = `total_rate` + `due_at_property`. Without lines `taxes_and_fees` is `0` and `total_with_taxes` equals `total_rate`; never assume the two are equal. `nightly_rate` = `total_rate / nights`. Prices are in the request `currency` (default: your account currency, USD). The quote's `total_rate`/`currency` are the booking's settlement amount; `display_total_rate`/`display_currency` restate it in your request currency.\n\n## Errors\n\n`{\"error\":{\"code\":\"invalid_request\",\"message\":\"…\",\"field\":\"checkin\",\"details\":{}}}`. `field` and `details` are optional. Codes: `invalid_request` 400, `unauthorized` 401, `forbidden` 403, `not_entitled` 403, `not_found` 404, `conflict` 409, `not_supported` 409, `rule_violation` 422, `rate_limited` 429, `internal` 500.\n\n## Conventions\n\n- JSON, UTF-8; dates `YYYY-MM-DD`; timestamps RFC 3339; currency codes ISO 4217.\n- Lists carry `total`, `returned`, `limit`, `offset`; `offset` is capped at 10000.\n- Unknown query parameters are ignored. Responses are gzip-compressed when you send `Accept-Encoding: gzip`.\n- An itinerary that is not yours answers `404`, the same as one that does not exist.\n",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "(function () {",
+          "    // =====================================================================",
+          "    // ArabiaBeds Partner API v1 - request signing + rolling dates",
+          "    // =====================================================================",
+          "    //   Authorization: ABEDS apikey=<api_key>,signature=<hex>,timestamp=<unix_seconds>",
+          "    //   signature = SHA512(api_key + api_secret + timestamp)   // lowercase hex",
+          "    const CryptoJS = require('crypto-js');",
+          "",
+          "    // --- 1. dates: computed every run so the examples never go stale ---------",
+          "    const DAY = 24 * 60 * 60 * 1000;",
+          "    const now = Date.now();",
+          "    const ymd = function (ms) { return new Date(ms).toISOString().slice(0, 10); };   // UTC calendar day",
+          "    const NIGHTS = 2;",
+          "    pm.collectionVariables.set('checkin', ymd(now + 30 * DAY));",
+          "    pm.collectionVariables.set('checkout', ymd(now + (30 + NIGHTS) * DAY));",
+          "    pm.collectionVariables.set('checkout_too_long', ymd(now + (30 + 31) * DAY));   // 31 nights -> 400",
+          "    pm.collectionVariables.set('checkin_past', ymd(now - 3 * DAY));                // -> 422",
+          "    pm.collectionVariables.set('checkout_past', ymd(now - 1 * DAY));",
+          "",
+          "    // --- 2. client-side markers (removed before sending) -----------------------",
+          "    //   X-Client-No-Auth           send the request unsigned",
+          "    //   X-Client-Timestamp-Offset  shift the signed timestamp by N seconds",
+          "    const unsigned = pm.request.headers.get('X-Client-No-Auth');",
+          "    const skew = parseInt(pm.request.headers.get('X-Client-Timestamp-Offset') || '0', 10) || 0;",
+          "    pm.request.headers.remove('X-Client-No-Auth');",
+          "    pm.request.headers.remove('X-Client-Timestamp-Offset');",
+          "",
+          "    // --- 3. signing --------------------------------------------------------------",
+          "    if (unsigned) {",
+          "        pm.request.headers.remove('Authorization');",
+          "    } else {",
+          "        const apiKey = String(pm.variables.get('api_key') || '').trim();",
+          "        const apiSecret = String(pm.variables.get('api_secret') || '').trim();",
+          "        if (!apiKey || !apiSecret) {",
+          "            console.warn('[arabiabeds] api_key / api_secret are empty - select the environment first.');",
+          "        }",
+          "        const timestamp = String(Math.floor(now / 1000) + skew);",
+          "        const signature = CryptoJS.SHA512(apiKey + apiSecret + timestamp).toString(CryptoJS.enc.Hex);",
+          "        pm.request.headers.upsert({",
+          "            key: 'Authorization',",
+          "            value: 'ABEDS apikey=' + apiKey + ',signature=' + signature + ',timestamp=' + timestamp",
+          "        });",
+          "    }",
+          "})();"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "(function () {",
+          "    // Remember the credential mode (live|test) for the live-booking guard.",
+          "    const mode = pm.response.headers.get('X-Abeds-Mode');",
+          "    if (mode) { pm.collectionVariables.set('credential_mode', mode); }",
+          "",
+          "    // Every non-2xx JSON response uses the error envelope with a closed code vocabulary.",
+          "    const ERROR_CODES = ['invalid_request', 'unauthorized', 'forbidden', 'not_entitled', 'not_found',",
+          "                         'conflict', 'not_supported', 'rule_violation', 'rate_limited', 'internal'];",
+          "    const ctype = pm.response.headers.get('Content-Type') || '';",
+          "    if (pm.response.code >= 400 && ctype.indexOf('json') !== -1) {",
+          "        pm.test('[envelope] error matches {error:{code,message,field?,details?}}', function () {",
+          "            const body = pm.response.json();",
+          "            pm.expect(body).to.have.property('error');",
+          "            pm.expect(body.error.code).to.be.oneOf(ERROR_CODES);",
+          "            pm.expect(body.error.message).to.be.a('string');",
+          "            if (body.error.field !== undefined) { pm.expect(body.error.field).to.be.a('string'); }",
+          "            if (body.error.details !== undefined) { pm.expect(body.error.details).to.be.an('object'); }",
+          "        });",
+          "    }",
+          "})();"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "region_id",
+      "value": "6053839",
+      "type": "string",
+      "description": "Region to search: 6053839 is the city of Dubai."
+    },
+    {
+      "key": "currency",
+      "value": "USD",
+      "type": "string",
+      "description": "Request currency (ISO 4217)."
+    },
+    {
+      "key": "guest_email",
+      "value": "jane.doe@example.com",
+      "type": "string",
+      "description": "Guest e-mail for the booking example."
+    },
+    {
+      "key": "guest_phone",
+      "value": "+971500000000",
+      "type": "string",
+      "description": "Guest phone for the booking example."
+    },
+    {
+      "key": "unknown_property_id",
+      "value": "H9999999999",
+      "type": "string",
+      "description": "An id that does not exist (404 example)."
+    },
+    {
+      "key": "allow_live_bookings",
+      "value": "false",
+      "type": "string",
+      "description": "Set to true to let \"Create booking\" run with a LIVE key (it makes a real reservation)."
+    },
+    {
+      "key": "property_id",
+      "value": "",
+      "type": "string",
+      "description": "Set by \"List properties\"; used by the content and by-property requests."
+    },
+    {
+      "key": "rate_id",
+      "value": "",
+      "type": "string",
+      "description": "Set by the region search; quotable for 15 minutes."
+    },
+    {
+      "key": "prebook_token",
+      "value": "",
+      "type": "string",
+      "description": "Set by the prebook; one-time."
+    },
+    {
+      "key": "itinerary_id",
+      "value": "",
+      "type": "string",
+      "description": "Set by \"Create booking\"."
+    },
+    {
+      "key": "credential_mode",
+      "value": "",
+      "type": "string",
+      "description": "live|test, from the X-Abeds-Mode response header."
+    },
+    {
+      "key": "checkin",
+      "value": "",
+      "type": "string",
+      "description": "Computed per run: today (UTC) + 30 days."
+    },
+    {
+      "key": "checkout",
+      "value": "",
+      "type": "string",
+      "description": "Computed per run: check-in + 2 nights."
+    },
+    {
+      "key": "checkout_too_long",
+      "value": "",
+      "type": "string",
+      "description": "Computed per run: check-in + 31 nights (400 example)."
+    },
+    {
+      "key": "checkin_past",
+      "value": "",
+      "type": "string",
+      "description": "Computed per run: today - 3 days (422 example)."
+    },
+    {
+      "key": "checkout_past",
+      "value": "",
+      "type": "string",
+      "description": "Computed per run: today - 1 day."
+    },
+    {
+      "key": "webhook_url",
+      "value": "",
+      "type": "string",
+      "description": "Your https endpoint for outbound push (\"Register push URL\")."
+    },
+    {
+      "key": "multi_room_itinerary_id",
+      "value": "",
+      "type": "string",
+      "description": "Itinerary of a 2-room booking for the partial-cancellation requests in \"7. Cancellation\". Set it by hand (see that folder's description); those requests are skipped while it is empty."
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & account",
+      "description": "Liveness probe (no authentication) and two authenticated reads that confirm your key, your secret and your clock are all right.",
+      "item": [
+        {
+          "name": "Health (no auth)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-No-Auth",
+                "value": "true",
+                "description": "Client-side marker read by the collection pre-request script (not sent): leave this request unsigned."
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "health"
+              ]
+            },
+            "description": "Public liveness probe. Needs no `Authorization` header.\n\nResponse: `{\"status\":\"healthy\",\"service\":…,\"db\":\"up\",\"version\":…}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('status is healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "Content counters. The first signed request of the run: a `200` here means the signature, the key and your clock all line up.\n\n`total_bookings` counts only the bookings made with **your** key.\n\nEvery authenticated response carries `X-Abeds-Mode: live|test`, the mode of your credential."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('counters present', function () {",
+                  "        pm.expect(body).to.include.keys('total_properties', 'total_rooms', 'total_regions', 'total_bookings');",
+                  "        pm.expect(body.total_properties).to.be.a('number');",
+                  "    });",
+                  "    pm.test('X-Abeds-Mode reports the credential mode', function () {",
+                  "        pm.expect(pm.response.headers.get('X-Abeds-Mode')).to.be.oneOf(['live', 'test']);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FX rates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/fx-rates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "fx-rates"
+              ]
+            },
+            "description": "The exchange rates the platform uses for prices and booking amounts: `{\"base\":\"USD\",\"rates\":{\"USD\":1,\"AED\":3.6725,…},\"updated_at\":\"…\"}`. Rates are per 1 unit of `base`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('base + rates', function () {",
+                  "        pm.expect(body).to.include.keys('base', 'rates');",
+                  "        pm.expect(body.rates).to.be.an('object');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Geography",
+      "description": "Regions (cities, areas, airports, points of interest) and a type-ahead autocomplete. A `region_id` from here is what you pass to `search/by-location`.",
+      "item": [
+        {
+          "name": "Autocomplete",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/geography/autocomplete?q=dub&limit=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "geography",
+                "autocomplete"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "dub",
+                  "description": "At least 2 characters; shorter returns an empty list, not an error."
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Default 10, maximum 25."
+                }
+              ]
+            },
+            "description": "Type-ahead for a destination box. Regions come first, then cities, then properties:\n`{\"items\":[{type,id,label,sublabel,country_code,latitude,longitude,property_count}]}`.\n\nFor `type: \"region\"`, `id` is a `region_id`; for `type: \"property\"`, `id` is a property id."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('items[] respects limit', function () {",
+                  "        pm.expect(body.items).to.be.an('array');",
+                  "        pm.expect(body.items.length).to.be.at.most(10);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List regions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/geography/regions?q=Dubai&type=city&country_code=AE&limit=25&offset=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "geography",
+                "regions"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Dubai",
+                  "description": "Free-text match on the region name."
+                },
+                {
+                  "key": "type",
+                  "value": "city",
+                  "description": "Comma-separated region types, e.g. `city,multi_city_vicinity,neighborhood,airport,point_of_interest`."
+                },
+                {
+                  "key": "country_code",
+                  "value": "AE",
+                  "description": "ISO 3166-1 alpha-2."
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Default 50, maximum 250."
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Zero-based offset; maximum 10000."
+                }
+              ]
+            },
+            "description": "Paged region list: `{\"total\",\"returned\",\"regions\":[{region_id,type,name,name_full,country_code,country_subdivision_code,iata_airport_code,center_latitude,center_longitude,property_count}]}`.\n\n`property_count` tells you how many properties a region holds, so you can avoid searching an empty one."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('regions[] with region fields', function () {",
+                  "        pm.expect(body).to.include.keys('total', 'returned', 'regions');",
+                  "        pm.expect(body.regions).to.be.an('array').that.is.not.empty;",
+                  "        pm.expect(body.regions[0]).to.include.keys('region_id', 'type', 'name', 'name_full', 'country_code', 'property_count');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get region (Dubai)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/geography/regions/{{region_id}}?include=ancestors",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "geography",
+                "regions",
+                "{{region_id}}"
+              ],
+              "query": [
+                {
+                  "key": "include",
+                  "value": "ancestors",
+                  "description": "Optional, comma-separated: `polygon`, `property_ids` (up to 5000), `ancestors`."
+                }
+              ]
+            },
+            "description": "One region. `{{region_id}}` defaults to `6053839`, the city of Dubai."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('the requested region', function () {",
+                  "        pm.expect(String(body.region_id)).to.eql(pm.collectionVariables.get('region_id'));",
+                  "        pm.expect(body).to.include.keys('name', 'type', 'country_code', 'center_latitude', 'center_longitude');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Content",
+      "description": "Static hotel content: descriptions, images, amenities, rooms. Content is independent of availability; use it to build your own catalogue and property pages.",
+      "item": [
+        {
+          "name": "List properties",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/content/properties?city=Dubai&country_code=AE&limit=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "content",
+                "properties"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "Dubai",
+                  "description": "Exact city filter."
+                },
+                {
+                  "key": "country_code",
+                  "value": "AE",
+                  "description": "ISO 3166-1 alpha-2."
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "Default 50, maximum 250."
+                },
+                {
+                  "key": "q",
+                  "value": "marina",
+                  "description": "Free-text match on the property name.",
+                  "disabled": true
+                },
+                {
+                  "key": "star_min",
+                  "value": "4",
+                  "description": "Minimum star rating (inclusive).",
+                  "disabled": true
+                },
+                {
+                  "key": "star_max",
+                  "value": "5",
+                  "description": "Maximum star rating (inclusive).",
+                  "disabled": true
+                },
+                {
+                  "key": "ids",
+                  "value": "{{property_id}}",
+                  "description": "Comma-separated property ids.",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Pass the previous page's `next_cursor` to page efficiently through large result sets.",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Zero-based offset; maximum 10000 (use `cursor` beyond that).",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Paged property summaries: `{\"total\",\"returned\",\"limit\",\"offset\",\"next_cursor\",\"properties\":[…]}`. `next_cursor` is omitted on the last page.\n\nThe test stores the first `property_id` as a starting value for the detail and rooms requests; the search request later replaces it with a hotel that has availability."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('list envelope', function () {",
+                  "        pm.expect(body).to.include.keys('total', 'returned', 'limit', 'offset', 'properties');",
+                  "        pm.expect(body.properties).to.be.an('array').that.is.not.empty;",
+                  "        pm.expect(body.properties[0]).to.include.keys('property_id', 'name', 'city', 'country_code', 'star_rating');",
+                  "    });",
+                  "    if (body.properties && body.properties.length) {",
+                  "        pm.collectionVariables.set('property_id', body.properties[0].property_id);",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get property",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/content/properties/{{property_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "content",
+                "properties",
+                "{{property_id}}"
+              ]
+            },
+            "description": "Full property detail: summary fields plus `images`, `amenities` (`{code,name,icon}`), `themes`, `property_tags`, `rooms`, `checkin_instructions`, `policies`, `fees`, `spoken_languages`. Text fields are plain text (no HTML).\n\nBoth a content property id and a search property id (`H##########`) are accepted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('detail fields', function () {",
+                  "        pm.expect(body).to.include.keys('property_id', 'name', 'images', 'amenities', 'rooms');",
+                  "        pm.expect(body.rooms).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get property rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/content/properties/{{property_id}}/rooms",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "content",
+                "properties",
+                "{{property_id}}",
+                "rooms"
+              ]
+            },
+            "description": "The property's rooms: `{\"property_id\",\"total\",\"rooms\":[{room_id,name,overview,bed_summary,max_occupancy,max_adults,max_children,area_sq_m,room_category,view_type,amenities,tags,images}]}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('rooms envelope', function () {",
+                  "        pm.expect(body).to.include.keys('property_id', 'total', 'rooms');",
+                  "        pm.expect(body.rooms).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Search",
+      "description": "Live availability and prices. Every rate plan carries a `rate_id`, which is all you need to quote it. A `rate_id` is quotable for **15 minutes** after the search, and only with the key that searched.\n\nSearch always returns the best rate per room. Prices are in the request `currency` (default: your account currency, USD). `total_rate` is the all-in amount for the whole stay, taxes included; `nightly_rate` is `total_rate / nights`.",
+      "item": [
+        {
+          "name": "Search by location (region) - starts the booking flow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "Search one region (`{{region_id}}`, Dubai by default) for `{{checkin}}` → `{{checkout}}` (computed per run: today + 30 days, 2 nights).\n\nExactly one location is required: `region_id`, `destination` (free text) or `geo` (`{latitude, longitude, radius_km}`, radius 1–200 km). `property_ids` is not accepted here — use `search/by-property`.\n\nResponse highlights:\n- `properties[].property_id` is a search id (`H##########`), accepted everywhere a property id is;\n- `properties[].rooms[].rates[]` carry `rate_id` (opaque, 32 hex characters, quotable for 15 minutes), `board_type` (`RO`/`BB`/`HB`/`FB`/`AI`), `refundable`, `refundability`, `cancellation_policy`, `cancel_deadline`, `cancel_penalties`, `confirmation` (`instant`/`on_request`), `nightly_rate`, `total_rate`, `taxes_and_fees`, `total_with_taxes`; an Expedia rate with bed groups also carries `bed_type` (the default bed's wording) and `bed_options` (`[{rate_id, description}]`, the default first: its `rate_id` is the rate's own; another option's `rate_id` quotes the same rate with that bed, a request to the property that is not guaranteed). Options are never extra rates, and this is not the room's `bed_group`/`bed_summary` content;\n- `candidate_set {examined, cap, truncated}`: the search examines a bounded set of hotels; `truncated: true` means more hotels exist than were examined — narrow the location or add filters.\n\nThe test stores the first rate's `rate_id` for the quote.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"region_id\": \"{{region_id}}\",\n  \"sort\": \"price_asc\",\n  \"limit\": 20,\n  \"offset\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // A new search starts a new booking chain: forget the previous one.",
+                  "    ['rate_id', 'prebook_token', 'itinerary_id'].forEach(function (k) {",
+                  "        pm.collectionVariables.set(k, '');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('search envelope', function () {",
+                  "        pm.expect(body).to.include.keys('status', 'checkin_date', 'checkout_date', 'nights',",
+                  "            'currency', 'total_matched', 'returned', 'candidate_set', 'properties');",
+                  "        pm.expect(body.properties).to.be.an('array');",
+                  "    });",
+                  "    pm.test('property ids are search ids (H##########)', function () {",
+                  "        (body.properties || []).forEach(function (p) { pm.expect(p.property_id).to.match(/^H\\d{10}$/); });",
+                  "    });",
+                  "    pm.test('every rate carries a quotable rate_id and its total with taxes', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            (p.rooms || []).forEach(function (r) {",
+                  "                (r.rates || []).forEach(function (rate) {",
+                  "                    pm.expect(rate.rate_id, 'rate_id').to.match(/^[0-9a-f]{32}$/);",
+                  "                    pm.expect(rate.total_with_taxes, 'total_with_taxes').to.be.closeTo(rate.total_rate + (rate.due_at_property || 0), 0.01);",
+                  "                });",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "",
+                  "    // --- chain: remember the first bookable rate ---------------------------------",
+                  "    let picked = null;",
+                  "    (body.properties || []).some(function (p) {",
+                  "        return (p.rooms || []).some(function (r) {",
+                  "            return (r.rates || []).some(function (rate) {",
+                  "                if (rate.rate_id) { picked = { p: p, r: r, rate: rate }; return true; }",
+                  "                return false;",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "    pm.test('found a bookable rate to quote', function () { pm.expect(picked, 'a rate with a rate_id').to.not.be.null; });",
+                  "    if (picked) {",
+                  "        pm.collectionVariables.set('rate_id', picked.rate.rate_id);",
+                  "        console.log('[arabiabeds] picked ' + picked.p.name + ' / ' + picked.r.name + ' / ' +",
+                  "            picked.rate.total_rate + ' ' + picked.rate.currency + ' (' + picked.rate.confirmation + ')');",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by destination text + filters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "Free-text `destination`, plus filters, for 2 adults and one 7-year-old child.\n\n`occupancy` is the number of adults per room. `children_ages` (optional) lists the age of each child in every room: integers 0–17, at most 6; out of range is `400 invalid_request` (`field: \"children_ages\"`).\n\n Filters run on the priced results, so price filters and sorts use exactly the numbers you see.\n\n`filters`: `price_min`, `price_max`, `star_min`, `star_max`, `category[]`, `amenities[]`, `themes[]`, `tags[]`, `room_tags[]`, `refundable_only`, `breakfast_included`, `board_types[]` (`RO`,`BB`,`HB`,`FB`,`AI`), `refundability[]` (`refundable`,`non_refundable`,`partially_refundable`), `country_code`, `city`, `name_contains`.\n\n`sort`: `recommended` (default), `price_asc`, `price_desc`, `star_desc`, `star_asc`, `name_asc`, `name_desc`, `distance_asc` (geo searches), `rating_desc`.\n\n`facets` count the values available before filtering, so filter chips never dead-end.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"children_ages\": [\n    7\n  ],\n  \"destination\": \"Dubai Marina\",\n  \"filters\": {\n    \"star_min\": 4,\n    \"board_types\": [\n      \"BB\",\n      \"HB\"\n    ],\n    \"refundability\": [\n      \"refundable\"\n    ],\n    \"price_max\": 1500\n  },\n  \"sort\": \"star_desc\",\n  \"limit\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('search envelope', function () {",
+                  "        pm.expect(body).to.include.keys('status', 'checkin_date', 'checkout_date', 'nights',",
+                  "            'currency', 'total_matched', 'returned', 'candidate_set', 'properties');",
+                  "        pm.expect(body.properties).to.be.an('array');",
+                  "    });",
+                  "    pm.test('property ids are search ids (H##########)', function () {",
+                  "        (body.properties || []).forEach(function (p) { pm.expect(p.property_id).to.match(/^H\\d{10}$/); });",
+                  "    });",
+                  "    pm.test('every rate carries a quotable rate_id and its total with taxes', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            (p.rooms || []).forEach(function (r) {",
+                  "                (r.rates || []).forEach(function (rate) {",
+                  "                    pm.expect(rate.rate_id, 'rate_id').to.match(/^[0-9a-f]{32}$/);",
+                  "                    pm.expect(rate.total_with_taxes, 'total_with_taxes').to.be.closeTo(rate.total_rate + (rate.due_at_property || 0), 0.01);",
+                  "                });",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "    pm.test('filters honoured: board type and refundability', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            (p.rooms || []).forEach(function (r) {",
+                  "                (r.rates || []).forEach(function (rate) {",
+                  "                    pm.expect(['BB', 'HB']).to.include(rate.board_type);",
+                  "                    pm.expect(rate.refundability).to.eql('refundable');",
+                  "                });",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by geo radius",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "Hotels within `radius_km` (1–200) of a point. Each result carries `distance_km`, and `distance_asc` sorts by it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"geo\": {\n    \"latitude\": 25.1972,\n    \"longitude\": 55.2744,\n    \"radius_km\": 3\n  },\n  \"sort\": \"distance_asc\",\n  \"limit\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('search envelope', function () {",
+                  "        pm.expect(body).to.include.keys('status', 'checkin_date', 'checkout_date', 'nights',",
+                  "            'currency', 'total_matched', 'returned', 'candidate_set', 'properties');",
+                  "        pm.expect(body.properties).to.be.an('array');",
+                  "    });",
+                  "    pm.test('property ids are search ids (H##########)', function () {",
+                  "        (body.properties || []).forEach(function (p) { pm.expect(p.property_id).to.match(/^H\\d{10}$/); });",
+                  "    });",
+                  "    pm.test('every rate carries a quotable rate_id and its total with taxes', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            (p.rooms || []).forEach(function (r) {",
+                  "                (r.rates || []).forEach(function (rate) {",
+                  "                    pm.expect(rate.rate_id, 'rate_id').to.match(/^[0-9a-f]{32}$/);",
+                  "                    pm.expect(rate.total_with_taxes, 'total_with_taxes').to.be.closeTo(rate.total_rate + (rate.due_at_property || 0), 0.01);",
+                  "                });",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "    pm.test('every result carries distance_km within the radius', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            pm.expect(p.distance_km).to.be.a('number');",
+                  "            pm.expect(p.distance_km).to.be.at.most(3.05);",
+                  "        });",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by property",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-property",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-property"
+              ]
+            },
+            "description": "Availability for specific hotels (`property_ids`, search ids `H##########` or content ids). Location fields are not accepted here.\n\nUses the property stored by \"List properties\"; results always carry the search id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"property_ids\": [\n    \"{{property_id}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('search envelope', function () {",
+                  "        pm.expect(body).to.include.keys('status', 'checkin_date', 'checkout_date', 'nights',",
+                  "            'currency', 'total_matched', 'returned', 'candidate_set', 'properties');",
+                  "        pm.expect(body.properties).to.be.an('array');",
+                  "    });",
+                  "    pm.test('property ids are search ids (H##########)', function () {",
+                  "        (body.properties || []).forEach(function (p) { pm.expect(p.property_id).to.match(/^H\\d{10}$/); });",
+                  "    });",
+                  "    pm.test('every rate carries a quotable rate_id and its total with taxes', function () {",
+                  "        (body.properties || []).forEach(function (p) {",
+                  "            (p.rooms || []).forEach(function (r) {",
+                  "                (r.rates || []).forEach(function (rate) {",
+                  "                    pm.expect(rate.rate_id, 'rate_id').to.match(/^[0-9a-f]{32}$/);",
+                  "                    pm.expect(rate.total_with_taxes, 'total_with_taxes').to.be.closeTo(rate.total_rate + (rate.due_at_property || 0), 0.01);",
+                  "                });",
+                  "            });",
+                  "        });",
+                  "    });",
+                  "    pm.test('at most the one requested hotel', function () {",
+                  "        pm.expect((body.properties || []).length).to.be.at.most(1);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by location (region), progressive stream",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location/stream",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location",
+                "stream"
+              ]
+            },
+            "description": "The same search as \"Search by location (region)\", delivered while the suppliers answer - for the fastest results.\n\nThe answer is a Server-Sent Events stream (`text/event-stream`): one `revision` event per revision, each carrying what changed since the previous one (`properties` to upsert by `property_id`, `removed_property_ids`, the full `ordered_property_ids`); the last has `complete: true` and a `summary`. A failure before the first event is the ordinary JSON error; after it, one `error` event. Every `rate_id` stays quotable for 15 minutes. Contract §4.4, \"Progressive search\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"region_id\": \"{{region_id}}\",\n  \"sort\": \"price_asc\",\n  \"limit\": 20,\n  \"offset\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // A Server-Sent Events stream: `event: revision` frames, the last one complete.",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('text/event-stream', function () {",
+                  "        pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "    });",
+                  "    const events = pm.response.text().split(/\\n\\n+/).map(function (frame) {",
+                  "        const ev = { name: 'message', data: '' };",
+                  "        frame.split('\\n').forEach(function (line) {",
+                  "            if (line.indexOf('event:') === 0) { ev.name = line.slice(6).trim(); }",
+                  "            if (line.indexOf('data:') === 0) { ev.data += line.slice(5).trim(); }",
+                  "        });",
+                  "        return ev;",
+                  "    }).filter(function (ev) { return ev.data !== ''; });",
+                  "    pm.test('no error event', function () {",
+                  "        pm.expect(events.filter(function (ev) { return ev.name === 'error'; })).to.have.lengthOf(0);",
+                  "    });",
+                  "    const revisions = events.filter(function (ev) { return ev.name === 'revision'; }).map(function (ev) { return JSON.parse(ev.data); });",
+                  "    pm.test('revisions strictly increase and only the last is complete', function () {",
+                  "        pm.expect(revisions.length).to.be.above(0);",
+                  "        revisions.forEach(function (r, i) {",
+                  "            if (i > 0) { pm.expect(r.revision).to.be.above(revisions[i - 1].revision); }",
+                  "            pm.expect(r.complete).to.equal(i === revisions.length - 1);",
+                  "            pm.expect(r).to.include.keys('properties', 'removed_property_ids', 'ordered_property_ids', 'suppliers_total', 'suppliers_answered');",
+                  "        });",
+                  "        pm.expect(revisions[revisions.length - 1].summary).to.be.an('object');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by property, progressive stream",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-property/stream",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-property",
+                "stream"
+              ]
+            },
+            "description": "The same search as \"Search by property\", delivered while the suppliers answer.\n\nThe answer is a Server-Sent Events stream (`text/event-stream`): one `revision` event per revision, each carrying what changed since the previous one (`properties` to upsert by `property_id`, `removed_property_ids`, the full `ordered_property_ids`); the last has `complete: true` and a `summary`. A failure before the first event is the ordinary JSON error; after it, one `error` event. Every `rate_id` stays quotable for 15 minutes. Contract §4.4, \"Progressive search\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"property_ids\": [\n    \"{{property_id}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // A Server-Sent Events stream: `event: revision` frames, the last one complete.",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('text/event-stream', function () {",
+                  "        pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "    });",
+                  "    const events = pm.response.text().split(/\\n\\n+/).map(function (frame) {",
+                  "        const ev = { name: 'message', data: '' };",
+                  "        frame.split('\\n').forEach(function (line) {",
+                  "            if (line.indexOf('event:') === 0) { ev.name = line.slice(6).trim(); }",
+                  "            if (line.indexOf('data:') === 0) { ev.data += line.slice(5).trim(); }",
+                  "        });",
+                  "        return ev;",
+                  "    }).filter(function (ev) { return ev.data !== ''; });",
+                  "    pm.test('no error event', function () {",
+                  "        pm.expect(events.filter(function (ev) { return ev.name === 'error'; })).to.have.lengthOf(0);",
+                  "    });",
+                  "    const revisions = events.filter(function (ev) { return ev.name === 'revision'; }).map(function (ev) { return JSON.parse(ev.data); });",
+                  "    pm.test('revisions strictly increase and only the last is complete', function () {",
+                  "        pm.expect(revisions.length).to.be.above(0);",
+                  "        revisions.forEach(function (r, i) {",
+                  "            if (i > 0) { pm.expect(r.revision).to.be.above(revisions[i - 1].revision); }",
+                  "            pm.expect(r.complete).to.equal(i === revisions.length - 1);",
+                  "            pm.expect(r).to.include.keys('properties', 'removed_property_ids', 'ordered_property_ids', 'suppliers_total', 'suppliers_answered');",
+                  "        });",
+                  "        pm.expect(revisions[revisions.length - 1].summary).to.be.an('object');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Bookings",
+      "description": "Prebook → create → read → update. A prebook revalidates the rate and returns a one-time `prebook_token`; creating a booking consumes it. A prebook is a price and availability check valid for 15 minutes; it does not block inventory.\n\n**With a test key** nothing is booked and nothing is stored: you get a `TEST-HOLD-…` token, `TEST-` ids and `\"test_mode\": true`.\n\n**With a live key** \"Create booking\" makes a real reservation. The collection skips it unless you set the collection variable `allow_live_bookings` to `true`.",
+      "item": [
+        {
+          "name": "Prebook (price and availability check)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/prebook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "prebook"
+              ]
+            },
+            "description": "Revalidates the rate and returns a one-time `prebook_token`. A prebook is a price and availability check valid for 15 minutes; it does not block inventory. `POST /client/v1/bookings/quote` is the same call under its first v1 path, and the response's `hold_token` is a deprecated alias carrying the same value.\n\nOnly `rate_id` (from your search) is required. `currency` is optional (the display currency). `property_id`, `room_id`, `checkin`, `checkout` and `occupancy` are optional; if you send them they must match what the search returned.\n- `rate_id` that no search issued → `400 invalid_request` (`field: \"rate_id\"`);\n- unknown or expired `rate_id` (older than 15 minutes, or issued to another key) → `404 not_found` (`field: \"rate_id\"`) — search again;\n- an optional field that differs from the search → `409 conflict`, `field` naming it.\n\nResponse: `prebook_token` (and `hold_token`, its deprecated alias), `expires_in_sec`, `expires_at`, `property_id` (`H##########`), `room_id`, `rate_id` (your `rate_id`, echoed), `nightly_rate`, `total_rate`, `currency`, `display_total_rate`, `display_currency`, `refundable`, `cancellation_policy`, `cancel_deadline` (when known), `confirmation`, and `terms_links` when the supplier requires terms to be shown (Expedia rates: `[{\"type\": \"supplier_terms\", \"label\": \"Terms and conditions\", \"url\": \"https://developers.expediagroup.com/terms/en_me\"}, {\"type\": \"agent_terms\", \"label\": \"Agent Terms and Conditions\", \"url\": \"https://developers.expediagroup.com/terms/agent/en_us\"}]`; show them with the rate and keep `label` as given; omitted when there are none; the same links are on the booking you read back; the same links are on the booking you read back), and `bed_type` when the rate has bed options (the bed group of the `rate_id` you prebooked: send a `bed_options[].rate_id` from the search to prebook that bed; a request to the property, not guaranteed; also on `rooms[]` and on the booking's `rooms[].bed_type`).\n\n`total_rate`/`currency` are the amount the booking will be recorded in; `display_total_rate`/`display_currency` restate it in your request currency. `confirmation: \"on_request\"` means the booking will be created `PENDING` until the hotel confirms.\n\nNon-refundable rates can be prebooked and booked.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rate_id\": \"{{rate_id}}\",\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.collectionVariables.set('prebook_token', '');",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('prebook + locked price', function () {",
+                  "        pm.expect(body).to.include.keys('prebook_token', 'hold_token', 'expires_in_sec', 'expires_at', 'property_id', 'room_id',",
+                  "            'rate_id', 'nightly_rate', 'total_rate', 'currency', 'display_total_rate', 'display_currency',",
+                  "            'refundable', 'cancellation_policy', 'confirmation');",
+                  "        pm.expect(body.refundable).to.be.a('boolean');",
+                  "        pm.expect(body.confirmation).to.be.oneOf(['instant', 'on_request']);",
+                  "    });",
+                  "    if (body.terms_links) {",
+                  "        pm.test('terms_links are {type, label, url}', function () {",
+                  "            body.terms_links.forEach(function (l) { pm.expect(l).to.include.keys('type', 'label', 'url'); });",
+                  "        });",
+                  "    }",
+                  "    pm.test('prebook echoes the searched rate', function () {",
+                  "        pm.expect(body.hold_token).to.eql(body.prebook_token);",
+                  "        pm.expect(body.rate_id).to.eql(pm.collectionVariables.get('rate_id'));",
+                  "        pm.expect(body.property_id).to.match(/^H\\d{10}$/);",
+                  "    });",
+                  "    if (pm.response.headers.get('X-Abeds-Mode') === 'test') {",
+                  "        pm.test('test mode: TEST-HOLD- token', function () { pm.expect(body.prebook_token).to.match(/^TEST-HOLD-/); });",
+                  "    }",
+                  "    if (body.prebook_token) { pm.collectionVariables.set('prebook_token', body.prebook_token); }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings"
+              ]
+            },
+            "description": "Creates the booking from the prebook's one-time `prebook_token` (`hold_token` is its deprecated alias; send either). The prebook carries the hotel, room, rate, dates, occupancy and price, so the body is just `prebook_token` and `guest`.\n\n`guest.first_name`, `guest.last_name` and a valid `guest.email` are required. Optional: `guest.phone`, `guest.title` (`MR`, `MRS`, `MS`), `guest.birth_date` (`YYYY-MM-DD`, in the past) and `special_instructions`. Some hotels require title and birth date; when you omit them defaults are applied, and if a rate cannot be booked without them the create answers `422 rule_violation`.\n\n`201` with `{success, test_mode, itinerary_id, booking_id, status, booking, message}`. `status` is `CONFIRMED` (instant confirmation) or `PENDING` (on-request: the hotel still has to confirm; see the quote's `confirmation`). Treat both as success.\n\nLive ids: `booking_id` `ABD-BKG-…`, numeric `itinerary_id`. Test ids: `TEST-BKG-…` and `TEST-<digits>`; test bookings always carry the guest name `Test Test`.\n\nThe test stores `itinerary_id` for every request below.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prebook_token\": \"{{prebook_token}}\",\n  \"guest\": {\n    \"title\": \"MS\",\n    \"first_name\": \"Jane\",\n    \"last_name\": \"Doe\",\n    \"birth_date\": \"1990-05-14\",\n    \"email\": \"{{guest_email}}\",\n    \"phone\": \"{{guest_phone}}\"\n  },\n  \"special_instructions\": \"Late arrival, around 23:00 local time\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.collectionVariables.set('itinerary_id', '');",
+                  "    const mode = pm.collectionVariables.get('credential_mode');",
+                  "    const allow = String(pm.collectionVariables.get('allow_live_bookings') || '').toLowerCase() === 'true';",
+                  "    if (mode === 'live' && !allow) {",
+                  "        console.warn('[arabiabeds] live key: skipping \"Create booking\" (it would make a REAL reservation). ' +",
+                  "                     'Set the collection variable allow_live_bookings=true to book for real.');",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('create envelope', function () {",
+                  "        pm.expect(body).to.include.keys('success', 'test_mode', 'itinerary_id', 'booking_id', 'status', 'booking', 'message');",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "        pm.expect(body.status).to.be.oneOf(['CONFIRMED', 'PENDING']);",
+                  "    });",
+                  "    pm.test('Booking object', function () {",
+                  "        pm.expect(body.booking).to.include.keys('booking_id', 'itinerary_id', 'property_id', 'property_name', 'room_id', 'room_name',",
+                  "            'checkin_date', 'checkout_date', 'nights', 'occupancy', 'status',",
+                  "            'total_amount', 'currency', 'refundable', 'guest', 'created_at', 'updated_at');",
+                  "        pm.expect(body.booking.refundable).to.be.a('boolean');",
+                  "    });",
+                  "    if (pm.response.headers.get('X-Abeds-Mode') === 'test') {",
+                  "        pm.test('test mode: TEST- ids, nothing stored, guest Test Test', function () {",
+                  "            pm.expect(body.test_mode).to.eql(true);",
+                  "            pm.expect(body.itinerary_id).to.match(/^TEST-\\d+$/);",
+                  "            pm.expect(body.booking_id).to.match(/^TEST-BKG-/);",
+                  "            pm.expect(body.booking.guest.first_name).to.eql('Test');",
+                  "            pm.expect(body.booking.guest.last_name).to.eql('Test');",
+                  "        });",
+                  "    } else {",
+                  "        pm.test('live ids', function () {",
+                  "            pm.expect(body.test_mode).to.eql(false);",
+                  "            pm.expect(body.itinerary_id).to.match(/^\\d+$/);",
+                  "            pm.expect(body.booking_id).to.match(/^ABD-BKG-/);",
+                  "        });",
+                  "    }",
+                  "    if (body.itinerary_id) {",
+                  "        pm.collectionVariables.set('itinerary_id', body.itinerary_id);",
+                  "        console.log('[arabiabeds] itinerary_id = ' + body.itinerary_id + ' (' + body.status + ')');",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List bookings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings?limit=25&offset=0&sort=created_desc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Default 50, maximum 250."
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Zero-based offset; maximum 10000."
+                },
+                {
+                  "key": "sort",
+                  "value": "created_desc",
+                  "description": "`created_desc` (default), `created_asc`, `checkin_asc`."
+                },
+                {
+                  "key": "status",
+                  "value": "CONFIRMED",
+                  "description": "`CONFIRMED`, `PENDING` or `CANCELLED`.",
+                  "disabled": true
+                },
+                {
+                  "key": "itinerary_id",
+                  "value": "{{itinerary_id}}",
+                  "description": "One itinerary.",
+                  "disabled": true
+                },
+                {
+                  "key": "property_id",
+                  "value": "{{property_id}}",
+                  "description": "One property.",
+                  "disabled": true
+                },
+                {
+                  "key": "email",
+                  "value": "{{guest_email}}",
+                  "description": "Guest e-mail.",
+                  "disabled": true
+                },
+                {
+                  "key": "checkin_from",
+                  "value": "{{checkin}}",
+                  "description": "Check-in on or after (YYYY-MM-DD).",
+                  "disabled": true
+                },
+                {
+                  "key": "checkin_to",
+                  "value": "{{checkout}}",
+                  "description": "Check-in on or before (YYYY-MM-DD).",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Your own bookings only: `{\"total\",\"returned\",\"limit\",\"offset\",\"bookings\":[Booking]}`. Test-mode bookings are never stored, so a test key always sees an empty list."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('list envelope', function () {",
+                  "        pm.expect(body).to.include.keys('total', 'returned', 'bookings');",
+                  "        pm.expect(body.bookings).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get booking",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}"
+              ]
+            },
+            "description": "One itinerary. An itinerary that is not yours answers `404`, exactly like one that does not exist.\n\nIn test mode a `TEST-` itinerary returns a deterministic synthetic record derived from the id (not the hotel you quoted), so the flow stays followable."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('the stored itinerary', function () {",
+                  "        pm.expect(body).to.include.keys('booking_id', 'itinerary_id', 'property_id', 'property_name', 'room_id', 'room_name',",
+                  "            'checkin_date', 'checkout_date', 'nights', 'occupancy', 'status',",
+                  "            'total_amount', 'currency', 'refundable', 'guest', 'created_at', 'updated_at');",
+                  "        pm.expect(body.itinerary_id).to.eql(pm.collectionVariables.get('itinerary_id'));",
+                  "        pm.expect(body.status).to.be.oneOf(['CONFIRMED', 'PENDING', 'CANCELLED']);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update booking (guest details)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}"
+              ]
+            },
+            "description": "Updates `guest.{first_name,last_name,email,phone}` and/or `special_instructions`. Absent or empty fields keep their stored value. A cancelled booking cannot be updated (`422 rule_violation`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest\": {\n    \"phone\": \"+971500000001\"\n  },\n  \"special_instructions\": \"Late arrival, around 01:00 local time\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('update envelope', function () {",
+                  "        pm.expect(body).to.include.keys('success', 'test_mode', 'itinerary_id', 'booking');",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Property notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/notifications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "notifications"
+              ]
+            },
+            "description": "Information the property sent for this stay: `{\"itinerary_id\",\"notifications\":[{notification_id,type,title,content,issued_at}]}` with `type` such as `CHECKIN_INSTRUCTION`, `PARKING_INFO`, `KEY_CODE`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('notifications[]', function () { pm.expect(pm.response.json().notifications).to.be.an('array'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Request a change (special request)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"special_request\",\n  \"special_request\": \"Late arrival, around 23:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/change-requests",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "change-requests"
+              ]
+            },
+            "description": "A soft change (`guest_name`, `special_request` or `other`) as a request with a status: `finalized` when the supplier applied it online, `in_progress` when ArabiaBeds e-mailed the supplier. The outcome is pushed as `booking.change_request.updated` and readable from the list below. `202`; a sandbox key gets a `TEST-CRQ-` request and nothing is stored or sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "    var body = pm.response.json();",
+                  "    pm.test('change_request_id and status', function () {",
+                  "        pm.expect(body.change_request_id).to.be.a('string');",
+                  "        pm.expect(['in_progress', 'finalized', 'rejected']).to.include(body.status);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List change requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/change-requests",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "change-requests"
+              ]
+            },
+            "description": "This itinerary's change requests, oldest first: `{\"itinerary_id\",\"total\",\"change_requests\":[…]}`. A sandbox itinerary has none."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('change_requests[]', function () { pm.expect(pm.response.json().change_requests).to.be.an('array'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Messaging",
+      "description": "The message thread between the guest and the property for one itinerary.",
+      "item": [
+        {
+          "name": "List messages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "messages"
+              ]
+            },
+            "description": "Thread, oldest first: `{\"itinerary_id\",\"total_messages\",\"messages\":[{message_id,itinerary_id,sender_type,sender_name,message_text,category,created_at}]}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('thread envelope', function () {",
+                  "        pm.expect(body).to.include.keys('itinerary_id', 'total_messages', 'messages');",
+                  "        pm.expect(body.messages).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "messages"
+              ]
+            },
+            "description": "Sends a guest message to the property.\n\n- `message_text`: required, 1–2000 characters;\n- `category`: optional, default `GENERAL`; one of `GENERAL`, `CHECKIN`, `ROOM_REQUEST`, `TRANSFER`, `SPECIAL_REQUEST`;\n- `sender_type`: optional, default `GUEST`; `GUEST` is the only value a partner may send;\n- `sender_name`: optional.\n\n`201` with `{success, test_mode, message_id, itinerary_id, message, auto_reply}`; `auto_reply` is a message or `null`. Test-mode ids are `TEST-msg-…`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_text\": \"Hello, we will arrive around 23:00. Could you please hold the room for a late check-in?\",\n  \"category\": \"CHECKIN\",\n  \"sender_type\": \"GUEST\",\n  \"sender_name\": \"Jane Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('send envelope', function () {",
+                  "        pm.expect(body).to.include.keys('success', 'test_mode', 'message_id', 'itinerary_id', 'message', 'auto_reply');",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "        pm.expect(body.message.sender_type).to.eql('GUEST');",
+                  "        pm.expect(body.message.category).to.eql('CHECKIN');",
+                  "    });",
+                  "    if (pm.response.headers.get('X-Abeds-Mode') === 'test') {",
+                  "        pm.test('test mode: TEST-msg- id', function () { pm.expect(body.message_id).to.match(/^TEST-msg-/); });",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Cancellation",
+      "description": "Ask what cancelling would cost, then cancel.\n\n**Cancelling some rooms (partial cancellation, since 2026-11-30).** The last three requests cancel one room of a multi-room booking and then the rest. They use `multi_room_itinerary_id` and are skipped while it is empty. Sandbox walk-through with a test key:\n\n1. Search with `\"rooms\": 2` (or two entries in `occupancies`) - for example *Search by location* with `\"occupancy\": 2` and `\"rooms\": 2`.\n2. Prebook one rate per room: `POST /client/v1/bookings/prebook` with `\"rate_ids\": [\"<rate for room 0>\", \"<rate for room 1>\"]` (the two rates' `rate_id`, one per `room_indexes`).\n3. Create the booking with the returned `prebook_token` and a `guest`, and copy its `itinerary_id` (a `TEST-` id) into the collection variable `multi_room_itinerary_id`.\n4. Run *Cancel penalties for one room*, then *Cancel one room*, then *Get booking* (room 1 now reads `CANCELLED`, `active_total_amount` is set), then *Cancel the remaining rooms*.\n\nA test key keeps such a multi-room booking in memory for 24 hours (a deploy forgets it); it is bound to your key and not shown by *List bookings*. Only suppliers that support it can cancel rooms one by one; a `409 not_supported` with `details.reason: partial_cancellation_not_supported` means this one cannot.",
+      "item": [
+        {
+          "name": "Cancel penalties",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/cancel-penalties",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "cancel-penalties"
+              ]
+            },
+            "description": "What cancelling now would cost: `{\"itinerary_id\",\"currency\",\"penalty_amount\",\"refund_amount\",\"is_free_cancellation\",\"cancel_deadline\",\"message\"}`. The `refund_amount` here is exactly what the cancellation returns."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('penalty quote', function () {",
+                  "        pm.expect(body).to.include.keys('itinerary_id', 'currency', 'penalty_amount', 'refund_amount', 'is_free_cancellation');",
+                  "        pm.expect(body.is_free_cancellation).to.be.a('boolean');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel booking",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}?reason=Guest request",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}"
+              ],
+              "query": [
+                {
+                  "key": "reason",
+                  "value": "Guest request",
+                  "description": "Optional free-text reason."
+                }
+              ]
+            },
+            "description": "Cancels the booking with the hotel: `{\"success\":true,\"itinerary_id\",\"status\":\"CANCELLED\",\"refund_amount\",\"currency\",\"message\"}`. Cancelling an already-cancelled itinerary is an idempotent success."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('cancelled', function () {",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "        pm.expect(body.status).to.eql('CANCELLED');",
+                  "        pm.expect(body).to.include.keys('refund_amount', 'currency');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel penalties for one room",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{multi_room_itinerary_id}}/cancel-penalties?room_indexes=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{multi_room_itinerary_id}}",
+                "cancel-penalties"
+              ],
+              "query": [
+                {
+                  "key": "room_indexes",
+                  "value": "1",
+                  "description": "0-based room indexes; comma list (1,2) or repeated key. Omit to cancel the whole booking (or its remaining rooms)."
+                }
+              ]
+            },
+            "description": "What cancelling only room 1 would cost: the usual penalty quote plus `room_indexes` and `rooms[]` (one figure per room). Needs a multi-room booking (see the folder description)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs a 2-room booking: set multi_room_itinerary_id (see this folder's description). Skipped (not failed)",
+                  "    // when it is empty.",
+                  "    if (!pm.collectionVariables.get('multi_room_itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no multi_room_itinerary_id yet - create a 2-room booking first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('room penalty quote', function () {",
+                  "        pm.expect(body).to.include.keys('itinerary_id', 'currency', 'penalty_amount', 'refund_amount', 'is_free_cancellation', 'room_indexes', 'rooms');",
+                  "        pm.expect(body.room_indexes).to.eql([1]);",
+                  "        pm.expect(body.rooms[0].room_index).to.eql(1);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel one room",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{multi_room_itinerary_id}}?room_indexes=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{multi_room_itinerary_id}}"
+              ],
+              "query": [
+                {
+                  "key": "room_indexes",
+                  "value": "1",
+                  "description": "0-based room indexes; comma list (1,2) or repeated key. Omit to cancel the whole booking (or its remaining rooms)."
+                }
+              ]
+            },
+            "description": "Cancels only room 1 and keeps the rest: `status` stays `CONFIRMED`, `refund_amount`/`penalty_amount` cover room 1, `rooms[]` lists it, `active_room_count`/`active_total_amount` say what is still booked. Naming rooms that are already cancelled answers their stored figures again (idempotent). Errors carry `details.reason` (REST only)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs a 2-room booking: set multi_room_itinerary_id (see this folder's description). Skipped (not failed)",
+                  "    // when it is empty.",
+                  "    if (!pm.collectionVariables.get('multi_room_itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no multi_room_itinerary_id yet - create a 2-room booking first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('one room cancelled', function () {",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "        pm.expect(body).to.include.keys('refund_amount', 'penalty_amount', 'currency', 'cancelled_room_indexes', 'rooms', 'active_room_count', 'active_total_amount');",
+                  "        pm.expect(body.cancelled_room_indexes).to.eql([1]);",
+                  "        pm.expect(body.rooms[0].status).to.eql('CANCELLED');",
+                  "        pm.expect(body.partially_cancelled).to.eql(true);",
+                  "        pm.expect(body.status).to.not.eql('CANCELLED');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel the remaining rooms",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{multi_room_itinerary_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{multi_room_itinerary_id}}"
+              ]
+            },
+            "description": "Run after *Cancel one room*. With no `room_indexes` it cancels the rooms that remain and answers the cumulative refund of the whole booking; rooms cancelled earlier are listed with `already_cancelled: true`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs a 2-room booking: set multi_room_itinerary_id (see this folder's description). Skipped (not failed)",
+                  "    // when it is empty.",
+                  "    if (!pm.collectionVariables.get('multi_room_itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no multi_room_itinerary_id yet - create a 2-room booking first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('booking finished', function () {",
+                  "        pm.expect(body.success).to.eql(true);",
+                  "        pm.expect(body.status).to.eql('CANCELLED');",
+                  "        pm.expect(body).to.include.keys('refund_amount', 'currency', 'rooms', 'active_room_count');",
+                  "        pm.expect(body.active_room_count).to.eql(0);",
+                  "        pm.expect(body.rooms.some(function (r) { return r.already_cancelled === true; })).to.eql(true);",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Notifications and push",
+      "description": "Booking events received from hotels about your itineraries (confirmation numbers, status changes, property messages), and a simulator to rehearse them on a live booking. Outbound push: register a URL and we POST your booking events to it (booking.created, booking.confirmed, booking.hcn_updated, booking.cancelled, booking.updated), signed with your subscription secret.",
+      "item": [
+        {
+          "name": "List notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/notifications?limit=25&offset=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Default 50, maximum 250."
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Zero-based offset; maximum 10000."
+                },
+                {
+                  "key": "itinerary_id",
+                  "value": "{{itinerary_id}}",
+                  "description": "One itinerary.",
+                  "disabled": true
+                },
+                {
+                  "key": "event_type",
+                  "value": "itinerary.supplier.confirm",
+                  "description": "One event type.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Events about your own itineraries: `{\"total\",\"notifications\":[{notification_id,itinerary_id,event_type,status,property_hcn,created_at,…}]}`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('notifications envelope', function () {",
+                  "        pm.expect(body).to.include.keys('total', 'notifications');",
+                  "        pm.expect(body.notifications).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simulate a hotel confirmation (live keys only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/simulate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "simulate"
+              ]
+            },
+            "description": "Replays a hotel event against one of **your live** itineraries, through the same processing path a real event takes, and applies its real effect. Test keys get `403 forbidden`.\n\n`event_type`: `itinerary.supplier.confirm` (writes the hotel confirmation number `property_hcn`; confirms a `PENDING` booking), `itinerary.booking.status_change` (`status`; `CANCELLED` cancels), `itinerary.property.message` (`message_text`, `sender_name`), `itinerary.checkin.instructions` (`message_text`), `itinerary.cancel`, `itinerary.agent.confirm`, `itinerary.change`.\n\nResponse: `{success, notification_id, itinerary_id, event_type, property_hcn, effects[], message}`; `effects` lists what was applied (`hcn_written`, `booking_cancelled`, `message_appended`, `logged_only`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_type\": \"itinerary.supplier.confirm\",\n  \"itinerary_id\": \"{{itinerary_id}}\",\n  \"property_hcn\": \"HCN-7781\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    const body = pm.response.json();",
+                  "    if (pm.response.headers.get('X-Abeds-Mode') === 'test') {",
+                  "        pm.test('test key: 403 forbidden', function () {",
+                  "            pm.response.to.have.status(403);",
+                  "            pm.expect(body.error.code).to.eql('forbidden');",
+                  "        });",
+                  "    } else {",
+                  "        pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "        pm.test('effects reported', function () {",
+                  "            pm.expect(body.success).to.eql(true);",
+                  "            pm.expect(body.effects).to.be.an('array');",
+                  "        });",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register push URL (outbound push)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"{{webhook_url}}\",\n  \"events\": [\n    \"booking.confirmed\",\n    \"booking.hcn_updated\",\n    \"booking.cancelled\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/subscription",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "subscription"
+              ]
+            },
+            "description": "Registers the https URL we POST your booking events to, instead of you polling. One subscription per API key. `201` on create returns the signing `secret` **once** — store it; `200` on update keeps it. `events` omitted = every event type. The URL must resolve to public addresses only. Set the `webhook_url` variable first; without it this answers `400`.\n\nEvery delivery: `X-Abeds-Signature: sha256=hex(HMAC_SHA256(secret, X-Abeds-Timestamp + \".\" + raw_body))`. See contract §4.7 \"Outbound push\"."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200, 201, or 400 without webhook_url', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201, 400]); });",
+                  "    if (pm.response.code === 201) {",
+                  "        pm.test('secret shown on create', function () { pm.expect(pm.response.json().secret).to.match(/^whsec_/); });",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read push subscription",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/subscription",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "subscription"
+              ]
+            },
+            "description": "Your subscription, never its secret. `404` when the key has none. `DELETE` on the same path removes it; `POST …/subscription/rotate-secret` issues a new secret."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });",
+                  "    if (pm.response.code === 200) {",
+                  "        pm.test('no secret on read', function () { pm.expect(pm.response.json()).to.not.have.property('secret'); });",
+                  "    }",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send a test ping",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/subscription/test",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "subscription",
+                "test"
+              ]
+            },
+            "description": "Sends a signed `ping` to your URL now and answers the delivery with its outcome (`status`, `last_status_code`, `last_error`). `404` without a subscription."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Push delivery log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/webhooks/deliveries?limit=25&offset=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "webhooks",
+                "deliveries"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Default 50, maximum 250."
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "Zero-based offset."
+                },
+                {
+                  "key": "status",
+                  "value": "failed",
+                  "description": "pending | delivered | failed",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Every push to your URL, newest first, with the exact payload and the last attempt's outcome. `POST /client/v1/webhooks/deliveries/{delivery_id}/redeliver` queues one again (same `event_id`)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('deliveries envelope', function () {",
+                  "        const body = pm.response.json();",
+                  "        pm.expect(body).to.include.keys('total', 'deliveries');",
+                  "        pm.expect(body.deliveries).to.be.an('array');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Errors",
+      "description": "Deliberate failures, so you can see the error envelope. A green test here means the API refused correctly.\n\nEvery error is `{\"error\":{\"code\",\"message\",\"field\"?,\"details\"?}}`. `code` is one of: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `not_entitled` (403), `not_found` (404), `conflict` (409), `not_supported` (409), `rule_violation` (422), `rate_limited` (429), `internal` (500). Branch on `code`, not on `message`.",
+      "item": [
+        {
+          "name": "401 - unsigned request",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-No-Auth",
+                "value": "true",
+                "description": "Client-side marker read by the collection pre-request script (not sent): leave this request unsigned."
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "No `Authorization` header."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('401 unauthorized', function () { pm.response.to.have.status(401); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is unauthorized', function () { pm.expect(body.error.code).to.eql('unauthorized'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "401 - stale timestamp",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-Timestamp-Offset",
+                "value": "-900",
+                "description": "Client-side marker read by the collection pre-request script (not sent): sign with a timestamp 900 s in the past."
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "Signed with a timestamp 15 minutes old. The tolerance is ±300 s, so this is `401 unauthorized` with `field: \"timestamp\"` and `details.skew_seconds` — check your clock, not your secret."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('401 unauthorized', function () { pm.response.to.have.status(401); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is unauthorized', function () { pm.expect(body.error.code).to.eql('unauthorized'); });",
+                  "    pm.test('error.field is timestamp', function () { pm.expect(body.error.field).to.eql('timestamp'); });",
+                  "    pm.test('details.skew_seconds', function () { pm.expect(body.error.details.skew_seconds).to.be.a('number'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - search without a location",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "No `region_id`, `destination` or `geo`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - unknown sort",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"region_id\": \"{{region_id}}\",\n  \"sort\": \"cheapest\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "    pm.test('error.field is sort', function () { pm.expect(body.error.field).to.eql('sort'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - stay longer than 30 nights",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "`checkout` more than 30 nights after `checkin` (the same error applies when `checkout` is not after `checkin`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin}}\",\n  \"checkout\": \"{{checkout_too_long}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"region_id\": \"{{region_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "    pm.test('error.field is checkout', function () { pm.expect(body.error.field).to.eql('checkout'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - check-in in the past",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/search/by-location",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "search",
+                "by-location"
+              ]
+            },
+            "description": "Check-in must be today (UTC) or later.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkin\": \"{{checkin_past}}\",\n  \"checkout\": \"{{checkout_past}}\",\n  \"occupancy\": 2,\n  \"rooms\": 1,\n  \"currency\": \"{{currency}}\",\n  \"region_id\": \"{{region_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('422 rule_violation', function () { pm.response.to.have.status(422); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is rule_violation', function () { pm.expect(body.error.code).to.eql('rule_violation'); });",
+                  "    pm.test('error.field is checkin', function () { pm.expect(body.error.field).to.eql('checkin'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - unknown property",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/content/properties/{{unknown_property_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "content",
+                "properties",
+                "{{unknown_property_id}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('404 not_found', function () { pm.response.to.have.status(404); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is not_found', function () { pm.expect(body.error.code).to.eql('not_found'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - rate_id not issued by a search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/prebook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "prebook"
+              ]
+            },
+            "description": "A `rate_id` must be one a search returned (32 hex characters).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rate_id\": \"12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "    pm.test('error.field is rate_id', function () { pm.expect(body.error.field).to.eql('rate_id'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - unknown rate_id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/prebook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "prebook"
+              ]
+            },
+            "description": "Well-formed but unknown. An expired `rate_id` (older than 15 minutes) or one issued to another key answers the same: search again.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rate_id\": \"0f1e2d3c4b5a69788796a5b4c3d2e1f0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('404 not_found', function () { pm.response.to.have.status(404); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is not_found', function () { pm.expect(body.error.code).to.eql('not_found'); });",
+                  "    pm.test('error.field is rate_id', function () { pm.expect(body.error.field).to.eql('rate_id'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - prebook with a mismatching occupancy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/prebook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "prebook"
+              ]
+            },
+            "description": "The rate was searched for 2 adults; quoting it with `occupancy: 1` is a `409 conflict` with `field: \"occupancy\"`. Search again with the occupancy you want.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rate_id\": \"{{rate_id}}\",\n  \"occupancy\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    if (!pm.collectionVariables.get('rate_id')) {",
+                  "        console.warn('[arabiabeds] no rate_id yet - run \"Search by location (region)\" first; skipping');",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('409 conflict', function () { pm.response.to.have.status(409); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is conflict', function () { pm.expect(body.error.code).to.eql('conflict'); });",
+                  "    pm.test('error.field is occupancy', function () { pm.expect(body.error.field).to.eql('occupancy'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - message with a non-guest sender_type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_text\": \"Hello\",\n  \"sender_type\": \"PROPERTY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "    pm.test('error.field is sender_type', function () { pm.expect(body.error.field).to.eql('sender_type'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - message with an unknown category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/bookings/{{itinerary_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "bookings",
+                "{{itinerary_id}}",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_text\": \"Hello\",\n  \"category\": \"COMPLAINT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    // Needs the itinerary created by \"Bookings -> Create booking\". Skipped (not failed)",
+                  "    // when that request did not produce one.",
+                  "    if (!pm.collectionVariables.get('itinerary_id')) {",
+                  "        console.warn('[arabiabeds] no itinerary_id yet - run \"Create booking\" first; skipping ' + pm.info.requestName);",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('400 invalid_request', function () { pm.response.to.have.status(400); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error.code is invalid_request', function () { pm.expect(body.error.code).to.eql('invalid_request'); });",
+                  "    pm.test('error.field is category', function () { pm.expect(body.error.field).to.eql('category'); });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

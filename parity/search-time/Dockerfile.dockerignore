@@ -1,0 +1,10 @@
+.agents
+.env*
+.git
+.idea
+docs
+node_modules
+public
+resources
+storage
+target

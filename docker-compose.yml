@@ -1,0 +1,43 @@
+# The server on Dokploy, beside the Go service: see docs/DEPLOY.md.
+#
+# Dokploy writes its Environment tab into `.env` next to this file, and adds the routers of the hosts in its Domains tab.
+# Only gRPC has its router here, because that tab knows neither h2c nor paths.
+#
+# No name is one of the Go service's. Traefik takes two containers under one name for copies of each other, and would
+# send every other request to the wrong one.
+
+services:
+  abeds-engine:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    # A stopping server ends what is in progress, for up to 20 seconds. Docker kills it after 10 unless told otherwise.
+    stop_grace_period: 30s
+    # The session log and the photos. Never the volume of the Go service: two servers would write to the same files.
+    volumes:
+      - abeds_engine_storage:/app/storage
+    networks:
+      - udp-network
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      # By this name a rule in a file of Traefik sends single partners here, REST and the pages that way, gRPC the other.
+      - traefik.http.services.abeds-engine-web.loadbalancer.server.port=8080
+      - traefik.http.services.abeds-engine-grpc.loadbalancer.server.port=9090
+      - traefik.http.services.abeds-engine-grpc.loadbalancer.server.scheme=h2c
+      # Above the router of the bare host, whose priority is the length of its rule.
+      - traefik.http.routers.abeds-engine-grpc.rule=Host(`${PARTNER_HOST:?the host of this service}`) && (PathPrefix(`/abeds.v1.`) || PathPrefix(`/grpc.reflection.`) || PathPrefix(`/grpc.health.`))
+      - traefik.http.routers.abeds-engine-grpc.priority=200
+      - traefik.http.routers.abeds-engine-grpc.entrypoints=websecure
+      - traefik.http.routers.abeds-engine-grpc.tls.certresolver=letsencrypt
+      - traefik.http.routers.abeds-engine-grpc.service=abeds-engine-grpc
+
+networks:
+  udp-network:
+    external: true
+  dokploy-network:
+    external: true
+
+volumes:
+  abeds_engine_storage:

@@ -1,0 +1,136 @@
+// Shared value objects used across every abeds Partner API service.
+//
+// Conventions that hold for every file in this package (see the REST API v1 documentation):
+//   * Money is always `double` with 2 decimals of meaningful precision.
+//   * Dates are `string` in `YYYY-MM-DD` (no google.type.Date dependency).
+//   * Timestamps are `string` in RFC3339 UTC, e.g. "2026-07-31T09:14:22Z".
+//   * Field names are the exact snake_case JSON names of the REST contract,
+//     so a REST payload and a protobuf message are field-for-field comparable.
+//   * `limit` / `offset` are plain int32; 0 means "unset" and the server applies
+//     the documented REST default (never an error).
+//   * proto3 `optional` marks the fields that are genuinely nullable in REST.
+syntax = "proto3";
+
+package abeds.v1;
+
+option go_package = "abeds/internal/grpcapi/abedspb;abedspb";
+option csharp_namespace = "ArabiaBeds.Sdk.Grpc";
+
+// A single image belonging to a property or a room.
+message Image {
+  // Absolute HTTPS URL of the image.
+  string url = 1;
+  // Human readable caption, may be empty.
+  string caption = 2;
+  // True when this is the primary/hero image of its owner.
+  bool hero = 3;
+  // Supplier image category (e.g. "Lobby", "Guest room"), may be empty.
+  string category = 4;
+}
+
+// An amenity, theme or tag rendered with a shared icon key.
+message Amenity {
+  // Supplier amenity code, may be empty for derived amenities.
+  string code = 1;
+  // Display name, e.g. "Outdoor pool".
+  string name = 2;
+  // Icon key from the shared icon vocabulary.
+  // Unknown names map to "dot"; clients must render every documented key.
+  string icon = 3;
+}
+
+// Guest identity attached to a booking.
+message Guest {
+  // Given name. Forced to "Test" for test-mode and portal bookings.
+  string first_name = 1;
+  // Family name. Forced to "Test" for test-mode and portal bookings.
+  string last_name = 2;
+  // Contact e-mail address.
+  string email = 3;
+  // Contact phone in E.164-ish form, e.g. "+9715...".
+  string phone = 4;
+  // Optional honorific, e.g. MR, MRS or MS (Create only). Some hotels
+  // require it; a default applies when absent.
+  string title = 5;
+  // Optional birth date, YYYY-MM-DD, a past date (Create only). Some hotels
+  // require it; a default applies when absent, else FAILED_PRECONDITION.
+  string birth_date = 6;
+}
+
+// Partial guest patch used by BookingService.Update. Absent fields keep their
+// stored value; this is why every field is `optional`.
+message GuestPatch {
+  // New given name, or absent to keep the stored one.
+  optional string first_name = 1;
+  // New family name, or absent to keep the stored one.
+  optional string last_name = 2;
+  // New e-mail, or absent to keep the stored one.
+  optional string email = 3;
+  // New phone, or absent to keep the stored one.
+  optional string phone = 4;
+}
+
+// The structured error body of the REST API (the error envelope).
+//
+// Over gRPC this message is not returned as an RPC result: it is attached to the
+// `google.rpc.Status` details of a non-OK status whose code follows the mapping
+// in section 8 (invalid_request -> INVALID_ARGUMENT, not_found -> NOT_FOUND,
+// rule_violation -> FAILED_PRECONDITION, forbidden -> PERMISSION_DENIED,
+// unauthorized -> UNAUTHENTICATED, rate_limited -> RESOURCE_EXHAUSTED,
+// internal -> INTERNAL). It is declared here so SDKs share one error shape.
+message Error {
+  // Machine readable code: unauthorized, forbidden, invalid_request, not_found,
+  // rule_violation, rate_limited, internal.
+  string code = 1;
+  // Human readable explanation. A check-in business-rule failure starts with
+  // "CHECK-IN RULE VIOLATION".
+  string message = 2;
+  // Offending request field, when the failure can be attributed to one.
+  optional string field = 3;
+  // Free-form extra context, flattened to string values.
+  map<string, string> details = 4;
+}
+
+// One tax or fee a supplier states on a rate. Included lines are part of the
+// rate's total; the others are payable at the property on top of it.
+message TaxLine {
+  // "tax" or "fee".
+  string kind = 1;
+  // The supplier's own identifier of the line (Expedia Rapid's type, e.g.
+  // "mandatory_tax"; HyperGuest's free text).
+  string name = 2;
+  string description = 3;
+  double amount = 4;
+  string currency = 5;
+  bool included = 6;
+  // A line payable at the property restated in the property's own currency,
+  // when the supplier states it; never converted. 0 / "" otherwise.
+  double local_amount = 7;
+  string local_currency = 8;
+  // Our tax type the supplier's name is mapped to (an open vocabulary, e.g.
+  // "local_tax", "taxes_and_fees"; ignore a value you do not know); "" when
+  // the name is not mapped. name keeps the supplier's own identifier.
+  string type = 9;
+  // The type's category: tax | service_fee | property_fee | resort_fee |
+  // other ("other" for an unmapped name).
+  string category = 10;
+}
+
+// One bed choice of a rate (Expedia's bed group). Quoting this rate_id prices
+// the rate with this bed; the first option of a rate carries the rate's own
+// rate_id. Choosing a bed is a request to the property, not a guarantee.
+message BedOption {
+  string rate_id = 1;
+  // The supplier's own wording, e.g. "1 King Bed and 1 Twin Sofa Bed".
+  string description = 2;
+}
+
+// A link to a supplier's terms document that applies to a rate. Show label as
+// given and open url; the supplier's own wording is the point.
+message TermsLink {
+  // "supplier_terms" (the guest's terms and conditions) or "agent_terms" (the
+  // agent's terms, B2B). An open vocabulary: ignore a value you do not know.
+  string type = 1;
+  string label = 2;
+  string url = 3;
+}
