@@ -101,6 +101,7 @@ def start():
         sql("-d", DATABASE, stdin=schema)
     SETTINGS["APP_KEY"] = docker("run", "--rm", IMAGE, "key:generate", "--show").strip()
     settings = [word for name, value in SETTINGS.items() for word in ("-e", f"{name}={value}")]
+    docker("run", "--rm", "--network", NAME, *settings, IMAGE, "partner-keys:import")
     docker("run", "-d", "--name", NAME, "--network", NAME, "-p", f"127.0.0.1:{PORT}:8080", *settings, IMAGE)
     for _ in range(100):
         if docker("exec", NAME, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://127.0.0.1:8080/health",

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use abeds_auth::portal::Portal;
 use abeds_auth::session::SessionKey;
-use abeds_auth::{Client, Clients, Mode, Modules, Secret};
+use abeds_auth::{Client, Clients, Mode, Modules};
 use abeds_booking::BookingService;
 use abeds_db::fx_rates;
 use abeds_foundation::image_links::ImageLinks;
@@ -72,12 +72,12 @@ fn api(setup: Setup, images: PartnerImages) -> Api {
     let search = Arc::new(SearchService::new(settings, setup));
     let sealer = Sealer::new("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=").unwrap();
     let clients = ["key-free", "key-content", "key-test", "local_test_key"].map(|key| Client {
-        key: key.to_owned(),
-        secret: Secret::new(format!("secret of {key}")),
-        mode: if key == "key-test" { Mode::Test } else { Mode::Live },
-        name: key.to_owned(),
         modules: Modules::parse(if key == "key-content" { "content" } else { "" }).unwrap(),
-        organization_id: 1,
+        ..Client::new(
+            key,
+            format!("secret of {key}"),
+            if key == "key-test" { Mode::Test } else { Mode::Live },
+        )
     });
     Api {
         guard: Arc::new(Guard {

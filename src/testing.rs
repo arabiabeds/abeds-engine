@@ -1,5 +1,7 @@
 //! The application the tests run against.
 
+use abeds_auth::api_clients;
+use abeds_auth::client::Clients;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
@@ -49,4 +51,11 @@ pub fn configure() -> ApplicationBuilder {
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
+}
+
+/// Stores partner keys, in the form of `API_CLIENTS`. They work once the server is [prepared](crate::prepare).
+pub async fn store_partner_keys(records: &str) -> laravel::Result<()> {
+    let clients = laravel::resolve::<Clients>().await?;
+    api_clients::import(&clients, records, false).await?;
+    Ok(())
 }

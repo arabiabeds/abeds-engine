@@ -15,6 +15,7 @@ Sen yokken önerimle ilerledim. Karar gerektiren her nokta burada: seçenekler, 
 | S3 | Canlıdaki `own_portal` yedeği | Günlük otomatik yedek ve bir kez geri yükleme denemesi. Yedeği siz alırsınız |
 | S51 | Program nerede derlensin? | GitHub'da. Sunucu hazır imajı indirsin |
 | S37 | Acente işlerini Go'da tek başına kapatan bir ayar yok | Go'ya küçük bir ayar eklensin, geçiş günü orada kapatılıp burada açılsın |
+| S54 | Partner anahtarları ayardan veritabanına ne zaman taşınsın? Go'daki dal henüz birleşmedi | Yedekten sonra, Go tarafında. Burası ondan sonra açılsın |
 | S47 | Ölçümleri (bellek, hız, hata) kim toplasın? | Sunucuya Prometheus ve Grafana kurulsun |
 
 ### 2. Bugün canlıda olan hatalar
@@ -113,6 +114,10 @@ Servisin bilmesi gereken bir şey daha var: bir rezervasyonun bizdeki anahtarı 
 
 Son olarak, bir tedarikçiye aynı anda en çok kaç istek gideceğini de servis tutmalı. Bugün bu sınır her arama için ayrı ayrı var; çok arama aynı anda gelirse tedarikçiye giden istek sayısının üst sınırı yok. Tedarikçiye başka projeler de sorduğu için toplamı yalnız servis bilebilir. Cevap vermeyen bir tedarikçiyi bir süreliğine devre dışı bırakmak da onun işi. Motor böyle bir tedarikçiyi sınırlı süre bekler; acente sitesinde ve canlı akışta ötekilerin sonuçları o sırada zaten görünür.
 
+**Bellek açısından (28 Aralık 2026):** Go'nun canlıdaki ölçümünde, 18 aramada ayrılan belleğin yaklaşık üçte ikisi tedarikçi cevaplarını okurken, çözerken ve günlüğe yazarken harcanıyor: 2.848 MB'ın 1.811 MB'ı. Bu, işlem sırasında ayrılıp bırakılan toplam bellek; servisin sürekli tuttuğu bellek değil. A seçilirse bu iş Go'da kalır, yalnız başka bir servise taşınır; Rust'ın kazancı motorun sürekli tuttuğu tarafta olur. Yine de tercihim A: kütüphane bu işi 24 Aralık'tan beri zaten yarıya yakın azalttı, sertifika riski de en düşük olan yol bu. Servis kurulunca belleği tek başına ölçülmeli; yetmezse en pahalı tedarikçi olan Juniper Rust'a taşınabilir.
+
+Servis hangi dilde olursa olsun, Go'daki bu çalışmadan kalan kurallar: cevap bildirilen boyutu kadar yer ayrılarak okunur, bir kez açılır ve bir kez taranır. Şifre gizleme yalnız ucuz bir ön arama gerek görürse çalışır ve sonucu eski hâliyle bayt bayt karşılaştırılır.
+
 **Şu an:** Motor tedarikçiyi tek bir arayüzün (`crates/supplier`) arkasında görüyor. Geliştirmeyi ve bütün denemeleri sahte tedarikçilerle yaptım. Karardan önce yazdığım HyperGuest, iOL, Juniper ve Expedia kodunu silmedim, `storage/parked/suppliers` klasörüne aldım. Orası projeyle birlikte derlenmiyor ve git'e girmeyecek. İlk üçü kayıtlı cevaplarda Go ile sıfır fark vermişti, Expedia incelenmedi. İstemezsen söyle, silerim.
 **Cevabın:**
 
@@ -128,6 +133,27 @@ Push'tan sonra GitHub'daki kontroller kendiliğinden çalışır ve hesabın der
 
 **Şu an:** A yapıldı. Kod `rewrite` dalında, PR #1 olarak duruyor. GitHub kontrolleri başlatmadı: hesapta ödeme ya da harcama sınırı sorunu olduğunu söylüyor (Billing & plans). O düzelince kontroller yeniden başlatılmalı.
 **Cevabın:** A (27 Aralık 2026)
+
+### S54. Partnerlerin yeni giriş yöntemi ve anahtarların taşınması
+
+Go'ya 28 Aralık'ta yeni bir giriş yöntemi yazıldı (`feat/partner-oauth-token` dalı, henüz birleşmedi). Partner, anahtarı ve gizli anahtarıyla bir saatlik bir erişim anahtarı alıyor ve isteklerini onunla gönderiyor. Eski imza yöntemi de çalışmaya devam ediyor. Aynı dal, partner anahtarlarını ayardan (`API_CLIENTS`) veritabanına taşıyor; operatör onları portaldan yönetiyor. İkisi de burada var.
+
+Karar isteyen iki nokta:
+
+**1. Taşıma sırası**
+
+- **A (tercihim):** Önce `own_portal` yedeği (S3). Sonra Go'daki dal birleşir ve anahtarlar Go tarafında bir kez aktarılır. Bu sistem canlıya ondan sonra bağlanır.
+- B: Anahtarları buradaki komut aktarır (`partner-keys:import`). Sonuç aynı, ama tabloya sütunları yine Go'nun eklemesi gerekir.
+
+Yedek önce gelmeli: ayar silindikten sonra partnerlerin gizli anahtarlarının tek kopyası veritabanında kalıyor. Kaybolursa her partnere yeni anahtar vermek gerekir.
+
+**2. Bir sistemin verdiği erişim anahtarını öteki kabul etsin mi?**
+
+- **A (tercihim):** Evet. Partner bir sistemden ötekine geçerken elindeki erişim anahtarı çalışmaya devam eder.
+- B: Hayır. Geçiş anında partner "geçersiz" cevabı alır ve yeni bir tane ister. Programı bunu kendiliğinden yapmıyorsa istekleri durur.
+
+**Şu an:** İkisinde de A. İki sunucuda `SUPPLIER_CREDENTIALS_KEY` ve `PARTNER_TOKEN_SIGNING_KEY` aynıysa kabul edilir. Birinde farklı bir imza anahtarı yazmak B'yi seçmek demektir.
+**Cevabın:**
 
 ### S3. Canlıdaki `own_portal` şemasının yedeği
 
@@ -692,7 +718,7 @@ Go'dan bilerek ayrıldığım yerler. İtirazın yoksa bir şey yapman gerekmiyo
 
 | No | Karar | Neden |
 |---|---|---|
-| D1 | `API_CLIENTS` ayarında kurum adı yazılıysa Rust o kurumu kullanır, tanımıyorsa açılmaz. Go adı okuyup 1 numaralı kurumu kullanıyor. | Yanlış kuruma rezervasyon yazılmasını önler |
+| D1 | Partner anahtarları `API_CLIENTS` ayarından veritabanına aktarılırken kurum adı yazılıysa Rust o kurumu kullanır, tanımıyorsa hiçbirini aktarmaz. Go adı okuyup 1 numaralı kurumu kullanıyor. | Yanlış kuruma rezervasyon yazılmasını önler |
 | D2 | Tedarikçi şifre anahtarı yoksa ya da günlük klasörü açılamıyorsa Rust hiç açılmaz. Go açılıp sonra hata veriyor. | Eksik ayar ilk dakikada görülür |
 | D3 | Portala girişte veritabanı hatası olursa cevap 500. Go 401 veriyor. | Kullanıcı "şifrem yanlış" sanmasın |
 | D4 | Partner API'sinde bozuk istek satırı ve başlıklar yine 400 alır ama açıklama metni boştur. 400 KB'tan uzun başlık Rust'ta 431 ile reddedilir, Go 1 MB'a kadar kabul ediyor. | Bunları HTTP kütüphanesi bizden önce karşılıyor; böyle bir isteği gerçek bir istemcinin göndermesini beklemiyorum |

@@ -46,6 +46,8 @@ DELETE FROM own_portal.tax_supplier_notices WHERE supplier_code LIKE 'parity-%';
 DELETE FROM own_portal.tax_name_mappings WHERE supplier_code LIKE 'parity-%';
 DELETE FROM own_portal.tax_types WHERE code LIKE 'parity%';
 DELETE FROM own_portal.image_cdn_usage_daily WHERE bytes % 1000003 = 0;
+DELETE FROM own_portal.api_credential_events WHERE organization_id >= 9000000;
+DELETE FROM own_portal.api_credentials WHERE organization_id >= 9000000 OR portal_user_id >= 9000000;
 DELETE FROM own_portal.portal_users WHERE id >= 9000000;
 DELETE FROM own_portal.organization_modules WHERE organization_id >= 9000000;
 DELETE FROM own_portal.organizations WHERE id >= 9000000;

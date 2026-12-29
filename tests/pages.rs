@@ -43,7 +43,6 @@ const ELSEWHERE: [(&str, &str); 7] = [
 fn with_all_sites() -> Application {
     app::testing::configure()
         .with_envs([
-            ("API_CLIENTS", "live-key:live-secret:live:Partner::abeds"),
             ("APP_URL", PORTAL),
             ("RETAIL_HOST", "agents.example.com"),
             ("SESSION_LOG_HOST", "log.example.com"),
@@ -506,6 +505,7 @@ async fn the_host_of_the_session_log_has_nothing_else(app: Application) -> larav
 /// The pages of the portal call it there, and so do partners.
 #[laravel::test(app = with_all_sites)]
 async fn the_partner_api_is_at_the_address_of_the_portal(app: Application) -> laravel::Result<()> {
+    app::testing::store_partner_keys("live-key:live-secret:live:Partner::abeds").await?;
     app::prepare().await?;
     assert_eq!(app.get(format!("{PORTAL}/health")).await.status(), 200);
     let search = async |site: &str, checkin: &str| {
@@ -541,6 +541,7 @@ async fn the_partner_api_is_at_the_address_of_the_portal(app: Application) -> la
 /// Whoever watches the service reads it with a token, and our staff in the browser.
 #[laravel::test(app = with_all_sites)]
 async fn the_server_tells_how_it_is_doing(app: Application) -> laravel::Result<()> {
+    app::testing::store_partner_keys("live-key:live-secret:live:Partner::abeds").await?;
     app::prepare().await?;
     let operator = Person::new("operator", Some(1)).await?;
     let viewer = Person::new("viewer", Some(1)).await?;

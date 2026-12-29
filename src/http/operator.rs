@@ -5,7 +5,7 @@
 //! /internal/v1/**   the Internal Control API. The portal's pages call it with their session, programs with a token
 //!   operator(scope)   the caller is an operator, and the handler takes Extension<Operator>
 //!   viewer(scope)     the caller may only look, too, and the handler takes Extension<Principal>
-//!   in_person         the operator sits at the portal and is no program
+//!   in_person(what)   the operator sits at the portal and is no program
 //!   recorded(kind)    what the caller does is in the session log, and the handler finds its Session
 //!   holder(kind)      the client or agency in the address, and the handler takes Extension<Holder>
 //! the pages
@@ -57,11 +57,11 @@ pub async fn viewer(
 }
 
 /// Lets an operator through who is a person at the portal. It comes after the [`operator`] and before the session log, so
-/// that the log never has what somebody else sent to such an address.
+/// that the log never has what somebody else sent to such an address. `what` is what they do here, for whoever may not.
 #[middleware]
-pub async fn in_person(request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn in_person(request: Request, next: Next, what: &'static str) -> laravel::Result<Response> {
     if request.extension::<Operator>().is_none_or(Operator::is_program) {
-        let message = "searching as a client or agency is available to operator portal sessions only";
+        let message = format!("{what} is available to operator portal sessions only");
         return Err(refused(ApiError::forbidden(message)));
     }
     Ok(next.run(request).await)

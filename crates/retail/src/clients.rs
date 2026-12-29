@@ -6,7 +6,7 @@
 
 use abeds_db::client_links::{self, Link};
 use abeds_db::clients::{self, Client, ClientChange, NewClient, NewPayment, Payment};
-use abeds_db::{Error, Result};
+use abeds_db::{Error, Result, partner_keys};
 use abeds_foundation::error::ApiError;
 use jiff::Timestamp;
 use laravel::db;
@@ -125,7 +125,7 @@ impl OperatorDesk<'_> {
             return Err(input::invalid("country_code", message));
         };
         let api_key = form.api_key.unwrap_or_default();
-        self.check_key(&api_key)?;
+        self.check_key(&api_key).await?;
         check_limit(form.credit_limit_usd)?;
 
         let new = NewClient {
@@ -165,7 +165,7 @@ impl OperatorDesk<'_> {
             None => None,
         };
         if let Some(key) = &form.api_key {
-            self.check_key(key)?;
+            self.check_key(key).await?;
         }
         check_limit(form.credit_limit_usd)?;
 
@@ -229,21 +229,14 @@ impl OperatorDesk<'_> {
         client.ok_or_else(|| no_such("client"))
     }
 
-    /// Refuses a key that nobody can sign with. A mistake in it would leave the holder of the real one without a client,
-    /// and none of their bookings would be taken.
-    fn check_key(&self, key: &str) -> Result<()> {
+    /// Refuses a key that does not exist. A mistake in it would leave the holder of the real one without a client, and none
+    /// of their bookings would be taken. A disabled key is still its client's.
+    async fn check_key(&self, key: &str) -> Result<()> {
         let key = key.trim();
-        let is_known = || {
-            self.retail
-                .clients
-                .as_ref()
-                .is_some_and(|clients| clients.find(key).is_some())
-        };
-        if key.is_empty() || is_known() {
+        if key.is_empty() || partner_keys::missing(&[key.to_owned()]).await?.is_empty() {
             return Ok(());
         }
-        let message = "no API_CLIENTS credential with that key is configured";
-        Err(input::invalid("api_key", message))
+        Err(input::invalid("api_key", "there is no partner key with that value"))
     }
 }
 

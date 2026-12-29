@@ -1,6 +1,7 @@
 //! What a request carries besides its path: the query string and the JSON body.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::time::Duration;
 
 pub use abeds_foundation::decode::read_json;
@@ -10,7 +11,7 @@ use axum::body::{Body, Bytes, to_bytes};
 /// The largest request body: 1 MiB.
 const MAX_BODY: usize = 1 << 20;
 /// How long a caller may take to send it. Without an end, a slow one could hold connections open.
-const BODY_TIME: Duration = Duration::from_secs(30);
+pub(super) const BODY_TIME: Duration = Duration::from_secs(30);
 
 /// Reads a whole request body.
 pub async fn read_body(body: Body) -> Result<Bytes, ApiError> {
@@ -30,9 +31,25 @@ impl Query {
         let pairs = raw.unwrap_or_default().split('&').filter(|pair| !pair.is_empty());
         let pairs = pairs.filter(|pair| !pair.contains(';')).filter_map(|pair| {
             let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-            Some((unescape(name)?, unescape(value)?))
+            Some((form_decode(name)?, form_decode(value)?))
         });
         Self(pairs.collect())
+    }
+
+    /// Reads the body of a form, where a pair that cannot be read is a mistake. `None` when there is one.
+    pub fn parse_strictly(raw: &str) -> Option<Self> {
+        let pairs = raw.split('&').filter(|pair| !pair.is_empty()).map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            let is_whole = !pair.contains(';');
+            is_whole.then_some((form_decode(name)?, form_decode(value)?))
+        });
+        pairs.collect::<Option<_>>().map(Self)
+    }
+
+    /// Whether a name was sent twice.
+    pub fn has_repeated(&self) -> bool {
+        let mut names = HashSet::new();
+        !self.0.iter().all(|(name, _)| names.insert(name))
     }
 
     pub fn get(&self, name: &str) -> Option<&str> {
@@ -70,7 +87,8 @@ impl Query {
     }
 }
 
-fn unescape(text: &str) -> Option<String> {
+/// Resolves what a form escapes, or gives `None` when a `%` starts no such escape.
+pub(super) fn form_decode(text: &str) -> Option<String> {
     percent_decode(&text.replace('+', " ")).map(|text| String::from_utf8_lossy(&text).into_owned())
 }
 

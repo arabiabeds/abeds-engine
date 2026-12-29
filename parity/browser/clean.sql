@@ -13,4 +13,9 @@ DELETE FROM own_portal.live_offer_holds WHERE id IN (SELECT hold_id FROM browsed
 DROP TABLE browsed;
 DELETE FROM own_portal.tax_unmapped;
 DELETE FROM own_portal.organization_audit_events WHERE actor_id LIKE 'browser-%';
+CREATE TEMP TABLE browsed AS SELECT id, api_key FROM own_portal.api_credentials WHERE created_by LIKE 'browser-%';
+UPDATE own_portal.clients SET api_key = NULL WHERE api_key IN (SELECT api_key FROM browsed);
+DELETE FROM own_portal.api_credential_events WHERE credential_id IN (SELECT id FROM browsed);
+DELETE FROM own_portal.api_credentials WHERE id IN (SELECT id FROM browsed);
+DROP TABLE browsed;
 DELETE FROM own_portal.portal_users WHERE id >= 9000000;

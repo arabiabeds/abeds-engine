@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use abeds_auth::portal::Portal;
 use abeds_auth::session::SessionKey;
-use abeds_auth::{Client, Clients, Mode, Module, Modules, Secret};
+use abeds_auth::{Client, Clients, Mode, Module};
 use abeds_foundation::error::ApiError;
 use abeds_partner_api::rest::gateway;
 use abeds_partner_api::rest::guard::{Caller, Guard};
@@ -205,22 +205,11 @@ fn sign(key: &str, secret: &str) -> String {
     format!("ABEDS apikey={key},signature={signature},timestamp={now}")
 }
 
-fn client(key: &str, secret: &str, mode: Mode) -> Client {
-    Client {
-        key: key.to_owned(),
-        secret: Secret::new(secret),
-        mode,
-        name: key.to_owned(),
-        modules: Modules::default(),
-        organization_id: 1,
-    }
-}
-
 fn routes() -> Router {
     let guard = Arc::new(Guard {
         clients: Arc::new(Clients::new([
-            client("live_key", "live_secret", Mode::Live),
-            client("test_key", "test_secret", Mode::Test),
+            Client::new("live_key", "live_secret", Mode::Live),
+            Client::new("test_key", "test_secret", Mode::Test),
         ])),
         portal: Arc::new(Portal::new(SessionKey::new("a test secret"), false)),
     });

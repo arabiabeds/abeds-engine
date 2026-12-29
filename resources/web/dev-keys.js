@@ -80,7 +80,13 @@
       'TS=$(date -u +%s)\n' +
       'SIG=$(printf \'%s\' "$API_KEY$API_SECRET$TS" | sha512sum | cut -d\' \' -f1)\n\n' +
       'curl -s ' + base + '/client/v1/stats \\\n' +
-      '  -H "Authorization: ABEDS apikey=$API_KEY,signature=$SIG,timestamp=$TS"';
+      '  -H "Authorization: ABEDS apikey=$API_KEY,signature=$SIG,timestamp=$TS"\n\n' +
+      '# or request an access token and send that\n' +
+      'ACCESS_TOKEN=$(curl -s ' + base + '/client/v1/oauth/token \\\n' +
+      '  -u "$API_KEY:$API_SECRET" -d grant_type=client_credentials \\\n' +
+      '  | sed \'s/.*"access_token":"\\([^"]*\\)".*/\\1/\')\n\n' +
+      'curl -s ' + base + '/client/v1/stats \\\n' +
+      '  -H "Authorization: Bearer $ACCESS_TOKEN"';
   }
 
   function setStatus(kind, text) {

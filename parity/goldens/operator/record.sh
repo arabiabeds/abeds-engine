@@ -10,6 +10,7 @@ cp "$here"/../search/recorder/avail/*.go "$1/internal/avail/"
 cp "$here"/../search/recorder/server/*.go "$here"/../quote/recorder/server/*.go \
     "$here"/../retail_bookings/recorder/server/*.go "$here"/../retail_cancel/recorder/server/*.go \
     "$here"/../retail_cards/recorder/server/*.go "$here"/../retail_mail/recorder/server/*.go \
+    "$here"/../back_office/recorder/server/*.go \
     "$here"/recorder/server/*.go "$1/internal/server/"
 cp "$here"/../quote/recorder/booking/*.go "$1/internal/booking/"
 cp "$here"/../retail_mail/recorder/retail/*.go "$1/internal/retail/"

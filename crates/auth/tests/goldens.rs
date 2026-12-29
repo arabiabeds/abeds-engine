@@ -4,15 +4,17 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::path::Path;
 
-use abeds_auth::client::{ClientRecord, Modules};
+use abeds_auth::access_token::{Refused, Signer, from_header};
+use abeds_auth::api_clients::ClientRecord;
+use abeds_auth::client::Modules;
 use abeds_auth::portal::{PortalPrincipal, Role, Session, UserRecord};
 use abeds_auth::retail::{self, Retail};
 use abeds_auth::session::{SessionCookie, SessionKey};
-use abeds_auth::{Client, Clients, Module, Refusal, partner, password};
+use abeds_auth::{Client, Clients, Mode, Module, Refusal, Secret, partner, password};
 use abeds_foundation::error::ApiError;
 use flate2::read::GzDecoder;
 use http::HeaderMap;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 fn golden(name: &str) -> Value {
@@ -84,6 +86,111 @@ fn a_signed_request_gets_the_same_answer() {
     assert!(count.iter().all(|count| *count > 10), "too few accepted: {count:?}");
 }
 
+fn signer(secret: &str) -> Signer {
+    Signer::new(secret.as_bytes(), SignedDuration::from_hours(1)).unwrap()
+}
+
+/// Both services take the tokens of each other, and end them in the same second.
+#[test]
+fn an_access_token_gets_the_same_answer() {
+    let golden = golden("tokens.json.gz");
+    let signer = signer(text(&golden["secret"]));
+    let mut live = Client::new("live-key", "new-secret", Mode::Live);
+    live.previous = Some((Secret::new("old-secret"), time(&golden["grace_ends"])));
+    let clients = Clients::new([
+        live,
+        Client::new("test-key", "test-secret", Mode::Test),
+        Client::new("li&ve<ş>", "secret", Mode::Live),
+    ]);
+
+    let mut outcomes = HashMap::new();
+    for case in list(&golden["cases"]) {
+        let (token, now) = (text(&case["token"]), time(&case["now"]));
+        let outcome = match signer.check(&clients, token, now) {
+            Ok(_) => "accepted",
+            Err(Refused::Expired) => "expired",
+            Err(Refused::Invalid) => "invalid",
+        };
+        assert_eq!(outcome, case["outcome"], "{token} at {now}");
+        *outcomes.entry(outcome).or_insert(0) += 1;
+    }
+    assert_eq!(outcomes.len(), 3, "{outcomes:?}");
+
+    for case in list(&golden["headers"]) {
+        let token = from_header(text(&case["header"]));
+        assert_eq!(token.is_some(), case["is_token"], "{case}");
+        assert_eq!(token.unwrap_or_default(), case["token"], "{case}");
+    }
+}
+
+/// A token of ours says what one of the Go service does, in the same words.
+#[test]
+fn a_new_token_has_the_same_form() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+    let now = Timestamp::from_second(1_790_000_000).unwrap();
+    let signer = signer("a made-up server secret of the tests");
+    let secret = Secret::new("live-secret");
+    let issued = signer.issue("live-key", &secret, now, None);
+    assert_eq!(issued.seconds, 3600);
+    let (payload, mac) = issued.token.strip_prefix("abeds_at_").unwrap().split_once('.').unwrap();
+    assert_eq!(mac.len(), 43);
+    let payload = String::from_utf8(URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap();
+    let id = payload.strip_prefix(r#"{"v":1,"key":"live-key","iat":1790000000,"exp":1790003600,"jti":""#);
+    let id = id
+        .and_then(|rest| rest.strip_suffix(r#""}"#))
+        .unwrap_or_else(|| panic!("{payload}"));
+    assert!(
+        id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{id}"
+    );
+    assert_ne!(issued, signer.issue("live-key", &secret, now, None));
+
+    // The secret before the last change gives no token that outlives it.
+    let after = |minutes| Some(now + SignedDuration::from_mins(minutes));
+    assert_eq!(signer.issue("live-key", &secret, now, after(10)).seconds, 600);
+    assert_eq!(signer.issue("live-key", &secret, now, after(90)).seconds, 3600);
+}
+
+#[test]
+fn a_signer_needs_a_long_key_and_a_short_life() {
+    let is_taken = |bytes: usize, seconds| Signer::new(&vec![1; bytes], SignedDuration::from_secs(seconds)).is_ok();
+    assert!(is_taken(32, 60) && is_taken(32, 24 * 3600));
+    for (bytes, seconds) in [(31, 3600), (0, 3600), (32, 59), (32, 24 * 3600 + 1), (32, 0), (32, -60)] {
+        assert!(!is_taken(bytes, seconds), "{bytes} bytes, {seconds} seconds");
+    }
+}
+
+/// During a change of the secret both work, over REST, over gRPC and for a token.
+#[test]
+fn a_replaced_secret_works_until_its_time_is_over() {
+    use sha2::{Digest as _, Sha512};
+
+    let now = Timestamp::from_second(1_790_000_000).unwrap();
+    let mut client = Client::new("key", "new", Mode::Live);
+    client.previous = Some((Secret::new("old"), now));
+    let clients = Clients::new([client]);
+    let is_taken = |secret: &str, at: Timestamp| {
+        let second = at.as_second();
+        let signature = hex::encode(Sha512::digest(format!("key{secret}{second}")));
+        let header = format!("ABEDS apikey=key,signature={signature},timestamp={second}");
+        let rest = partner::verify(&clients, &header, at).is_ok();
+        assert_eq!(partner::authenticate_grpc(&clients, &header, at).is_ok(), rest);
+        let exchanged = partner::with_secret(&clients, "key", &Secret::new(secret), at);
+        assert_eq!(exchanged.is_some(), rest);
+        (rest, exchanged.and_then(|(_, until)| until))
+    };
+    let before = now - SignedDuration::from_secs(1);
+    assert_eq!(is_taken("old", before), (true, Some(now)));
+    assert_eq!(is_taken("old", now), (false, None));
+    for at in [before, now] {
+        assert_eq!(is_taken("new", at), (true, None));
+        assert_eq!(is_taken("", at), (false, None));
+    }
+    assert!(partner::with_secret(&clients, "nobody", &Secret::new(""), now).is_none());
+}
+
 #[test]
 fn a_request_without_a_signature_is_told_what_to_send() {
     let golden = golden("portal.json.gz");
@@ -132,7 +239,7 @@ fn the_environment_is_read_the_same_way() {
                 "secret": client.secret.expose(),
                 "mode": client.mode,
                 "name": client.name,
-                "modules": client.modules,
+                "modules": client.modules.to_names().unwrap_or_default(),
                 "organization_id": client.organization_id,
                 "organization_slug": slug,
             });
@@ -163,7 +270,8 @@ fn the_environment_is_read_the_same_way() {
         let raw = text(&case["raw"]);
         let parsed = Modules::parse(raw);
         assert_eq!(parsed.is_err(), case["refused"], "{raw:?}");
-        assert_eq!(json!(parsed.unwrap_or_default()), case["modules"], "{raw:?}");
+        let modules = parsed.unwrap_or_default().to_names().unwrap_or_default();
+        assert_eq!(json!(modules), case["modules"], "{raw:?}");
     }
 }
 

@@ -119,7 +119,8 @@ async fn a_call_needs_a_signature(app: Application) -> Result<()> {
     let mut client = client(&shop, shop.sessions(), Duration::from_secs(20));
     let unsigned = client.search(pb::SearchRequest::default()).await.unwrap_err();
     assert_eq!(unsigned.code(), Code::Unauthenticated);
-    assert_eq!(unsigned.message(), "missing authorization metadata");
+    let expected = r#"missing authorization metadata: expected "ABEDS apikey=…,signature=…,timestamp=…""#;
+    assert_eq!(unsigned.message(), expected);
 
     let mut forged = request("key-free", "", pb::SearchRequest::default());
     let signature = shop::signed("key-some").replace("key-some", "key-free");

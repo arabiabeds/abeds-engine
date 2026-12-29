@@ -1,13 +1,15 @@
 //! The four ways to sign in. None of them accepts another's credentials.
 //!
 //! ```text
-//! partner    signed Authorization header   API_CLIENTS, issued keys          /api/v1 and gRPC
+//! partner    signed Authorization header   own_portal.api_credentials         /client/v1, /api/v1 and gRPC
+//!            or Bearer abeds_at_...
 //! portal     abeds_session cookie          own_portal.portal_users           the operator portal
 //! internal   Bearer abeds_int_...          own_portal.internal_api_tokens    /internal/v1
 //! retail     abeds_retail_session cookie   own_portal.retail_users           the retail site
 //! ```
 //!
-//! - [`partner`] and [`signature`] check a partner's request, [`client`] holds the credentials.
+//! - [`partner`] checks a partner's request by its [`signature`] or its [`access_token`], [`client`] holds the credentials.
+//! - [`api_clients`] moves the keys of the old variable into the database.
 //! - [`portal`], [`internal`] and [`retail`] each check their own surface.
 //! - [`accounts`] looks after the accounts of the portal, [`developer_keys`] after the keys of its developers.
 //! - [`session`], [`password`] and [`throttle`] are what portal and retail share.
@@ -20,7 +22,9 @@ use std::sync::Arc;
 
 use abeds_foundation::error::ApiError;
 
+pub mod access_token;
 pub mod accounts;
+pub mod api_clients;
 pub mod client;
 pub mod developer_keys;
 pub mod internal;

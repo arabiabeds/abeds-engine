@@ -18,12 +18,12 @@ pub mod session_log;
 pub mod sign_in;
 pub mod webhooks;
 
-/// The value of a setting that is `on` or `off`. A word that is neither is an error: somebody meant one of
+/// The value of a setting that is `on` or `off`, or one of the words that the Go service takes for them. A word that is neither is an error: somebody meant one of
 /// them, and guessing wrong would either leave work undone or do it in two services at once.
 fn is_on(name: &str, word: &str) -> laravel::Result<bool> {
     match &*word.trim().to_ascii_lowercase() {
-        "on" => Ok(true),
-        "off" => Ok(false),
+        "on" | "1" | "true" | "yes" | "y" => Ok(true),
+        "off" | "0" | "false" | "no" | "n" => Ok(false),
         word => Err(laravel::Error::msg(format!("{name} must be on or off, got {word:?}"))),
     }
 }

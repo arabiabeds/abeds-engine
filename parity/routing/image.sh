@@ -47,6 +47,7 @@ compose up --detach --quiet-pull rates 2>&1 | grep -i error
 APP_KEY=$(docker run --rm "$IMAGE" key:generate --show)
 expect "a key from the image" "base64:" "${APP_KEY:0:7}"
 expect "migrating after the baseline" "No pending migrations found." "$(compose run --rm --no-deps -T abeds-engine migrate --force 2>&1 | tail -1)"
+expect "the partner keys of the settings" "Copied: made-up" "$(compose run --rm --no-deps -T abeds-engine partner-keys:import 2>&1 | grep -o "Copied: .*")"
 # A server that has only the image's own list asks nobody whose certificate is made up.
 strict=$(AUTHORITIES=own.crt compose run --detach --no-deps abeds-engine serve 2>/dev/null)
 refusal() { docker logs "$strict" 2>&1 | grep -m 1 refresh-exchange-rates; }

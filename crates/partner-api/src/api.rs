@@ -51,7 +51,7 @@ pub enum Reflection {
 impl Api {
     pub fn rest(&self) -> Router {
         let guard = &self.guard;
-        let mut routes = rest::meta::routes(self.searches.clone(), guard);
+        let mut routes = rest::meta::routes(self.searches.clone(), guard).merge(rest::oauth::routes(&guard.clients));
         if self.modules.allow(Module::Content) {
             routes = routes.merge(rest::content::routes(self.contents.clone(), guard));
         }

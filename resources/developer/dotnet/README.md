@@ -314,6 +314,11 @@ The server accepts ±300 seconds of clock skew. The SDK signs **every call afres
 gRPC `authorization` metadata alike), so a long-lived client never goes stale — but your machine's
 clock must be right (use NTP).
 
+The API also accepts an OAuth 2.0 access token (`POST /client/v1/oauth/token`, then
+`Authorization: Bearer <access_token>`). The SDK does not use it and needs nothing from you: signing is
+not deprecated. If you call the API without the SDK, either works; see "Access tokens" in the developer
+documentation.
+
 ```csharp
 // Also usable on its own, e.g. for curl scripts:
 var header = AbedsSignature.BuildHeader(apiKey, apiSecret);

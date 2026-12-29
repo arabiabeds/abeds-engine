@@ -9,7 +9,7 @@ all, so a breaking release of it does not reach the rules of the search and the 
 | --- | --- | --- |
 | [`foundation`](foundation/) | ids, money rounding, time, Go-compatible JSON, error envelope, sealing, things kept in memory for their owner | `apierr`, `model`, parts of `db` |
 | [`db`](db/) | every `own_portal` statement, transactions, locks | `db` |
-| [`auth`](auth/) | partner HMAC, portal session, internal token, retail session | `auth` |
+| [`auth`](auth/) | partner signature and access token, partner keys, portal session, internal token, retail session | `auth` |
 | [`supplier`](supplier/) | what the engine asks of a supplier; the integrations live in a library of their own | the contract of `supplier-integrations-library` |
 | [`matching`](matching/) | hotel, room and destination matching | `matching`, `roomlist` |
 | [`mapping`](mapping/) | the jobs that find the pairs and what else tells about them, what operators decide (queues, merges, uploaded lists), and the hotel list of a new supplier | `mappingimport`, `imagehash`, `extbuildings`, `extplaces`, `suppliermap`, the matching modes of `cmd/abeds`, mapping handlers in `server` |

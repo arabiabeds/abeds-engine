@@ -31,6 +31,7 @@ mod logos;
 mod offers;
 mod on_behalf;
 mod operator;
+mod partner_keys;
 mod payments;
 mod pricing;
 mod quote;
@@ -79,6 +80,7 @@ pub use on_behalf::{
     BookedFor, BookedOnBehalf, BookingOnBehalf, BookingOwner, CreditLevel, QuoteOnBehalf, QuotedOnBehalf,
 };
 pub use operator::OperatorDesk;
+pub use partner_keys::{KeyForm, KeyView, NewKeyForm};
 pub use payments::{CardPage, CardToken, NewCardPayment, PaymentOptions, PaymentPage};
 pub use pricing::Price;
 pub use quote::{CreditCheck, NewQuote, QuotePage};
@@ -106,8 +108,9 @@ pub struct RetailService {
     quotes: Shelf<quote::Kept>,
     /// `None` when no card can be taken here.
     cards: Option<payments::Cards>,
-    /// Tells whether the client linked to an agency has a live key.
-    clients: Option<Arc<Clients>>,
+    /// The keys of the partner API. They tell whether the client linked to an agency can buy, and our staff looks after
+    /// them.
+    clients: Arc<Clients>,
     /// `None` when questions only become tickets.
     assistant: Option<Assistant>,
     /// `None` when somebody else brings the disputes and tickets to our staff, or nobody.
@@ -131,7 +134,7 @@ impl RetailService {
             clock,
             quotes: Shelf::new(MAX_QUOTES),
             cards: None,
-            clients: None,
+            clients: Arc::default(),
             assistant: None,
             cases: None,
             case_site: String::new(),
@@ -148,13 +151,13 @@ impl RetailService {
     /// Knows the credentials of the partner API.
     #[must_use]
     pub fn with_clients(mut self, clients: Arc<Clients>) -> Self {
-        self.clients = Some(clients);
+        self.clients = clients;
         self
     }
 
     /// Whether a client with this key can buy here: the key works, and is not for trying things out.
     pub(crate) fn has_live_key(&self, key: &str) -> bool {
-        let credential = self.clients.as_ref().and_then(|clients| clients.find(key));
+        let credential = self.clients.find(key);
         credential.is_some_and(|credential| credential.mode == Mode::Live)
     }
 

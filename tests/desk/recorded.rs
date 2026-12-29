@@ -18,7 +18,7 @@ static MOMENT: LazyLock<Regex> =
 static MILLIS: LazyLock<Regex> = LazyLock::new(|| regex(r#""([a-z_]+_ms)":\d+"#));
 pub static UNIQUE: LazyLock<Regex> = LazyLock::new(|| {
     regex(
-        r"\b(?:(?:r[qs]|ps)_[0-9a-f]{32}|evt_[0-9a-f]{32}|ses_\d{8}_[0-9a-f]{32}|abeds_int_[0-9a-f]{64}|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f-]{21}|ABD-BKG-[0-9A-F]{10}|ABD-C(?:RQ|HG)-[0-9A-F]{12}|sim_[0-9a-f]{10}|HCN-[0-9A-F]{6}|10\d{9})\b",
+        r"\b(?:(?:r[qs]|ps)_[0-9a-f]{32}|evt_[0-9a-f]{32}|ses_\d{8}_[0-9a-f]{32}|abeds_int_[0-9a-f]{64}|abeds_(?:live|test)_(?:pk_[0-9a-f]{16}|sk_[0-9a-f]{40})|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f-]{21}|ABD-BKG-[0-9A-F]{10}|ABD-C(?:RQ|HG)-[0-9A-F]{12}|sim_[0-9a-f]{10}|HCN-[0-9A-F]{6}|10\d{9})\b",
     )
 });
 
@@ -43,9 +43,11 @@ impl Masks {
                 14 => "notice",
                 18 => "booking",
                 20 => "request",
+                30 => "partner key",
                 35 => &found[0][..2],
                 36 => "key or event",
                 45 => "session",
+                54 => "partner secret",
                 _ => "token",
             };
             let name = self.0.entry(found[0].to_owned());

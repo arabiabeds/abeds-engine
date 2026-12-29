@@ -102,13 +102,13 @@ Tek süreç, üç kapı:
 
 ### Migration düzeni
 
-Bugün Go her açılışta 110 dosyayı kontrol ediyor. Değişmeyen dosyalar 1 Kasım'dan beri atlanıyor, ama bir dosya çalışırsa ondan sonrakilerin hepsi de yeniden çalışıyor. Yeni düzen:
+Bugün Go her açılışta 111 dosyayı kontrol ediyor. Değişmeyen dosyalar 1 Kasım'dan beri atlanıyor, ama bir dosya çalışırsa ondan sonrakilerin hepsi de yeniden çalışıyor. Yeni düzen:
 
-1. **Başlangıç noktası:** 110 dosyanın sonucu tek bir şema dosyası olur, eski dosyalar taşınmaz. Dosyaların eklediği başlangıç verisi (tedarikçiler, vergi türleri gibi) ayrıca taşınır.
+1. **Başlangıç noktası:** 111 dosyanın sonucu tek bir şema dosyası olur, eski dosyalar taşınmaz. Dosyaların eklediği başlangıç verisi (tedarikçiler, vergi türleri gibi) ayrıca taşınır.
 2. **Sonrası:** her değişiklik yeni bir dosyadır. Bir kez çalışır, kaydedilir, bir daha çalışmaz ve değiştirilmez.
 3. **Zamanı:** uygulama açılırken değil, deploy'da tek ve ayrı bir adımda.
 4. **Veri işlemleri:** büyük olanlar migration'a konmaz, bir kez çalıştırılan ayrı komut olur.
-5. **Canlıya ilk geçiş:** başlangıç noktası önce "çalıştı" diye işaretlenir. İşaretlenmezse Laravel dolu veritabanını yeni sanıp şemayı yüklemeye kalkar; denemede bu yükleme hata verip durdu ve hiçbir şeyi değiştirmedi. İşaretleme komutu, veritabanı tam olarak 110 dosyanın sonucunda değilse reddeder.
+5. **Canlıya ilk geçiş:** başlangıç noktası önce "çalıştı" diye işaretlenir. İşaretlenmezse Laravel dolu veritabanını yeni sanıp şemayı yüklemeye kalkar; denemede bu yükleme hata verip durdu ve hiçbir şeyi değiştirmedi. İşaretleme komutu, veritabanı tam olarak 111 dosyanın sonucunda değilse reddeder.
 6. **Kayıt tablosu `own_portal` içinde olmalı.** Laravel'de tablonun adı sabit (`migrations`) ve veritabanını yaklaşık 30 proje paylaşıyor; başka bir projenin aynı adlı tablosuyla karışmamalı. Denedim: bizim tablomuz yokken Laravel başka projenin tablosunu kullandı ve "bekleyen iş yok" dedi. İşaretleme komutu bu yüzden tabloyu önce `own_portal` içinde açar.
 
 ## 4. Değişmeyecekler
@@ -211,7 +211,8 @@ Ortak tipler, veritabanı katmanı, dört kimlik sistemi, oturum günlüğü.
 - **İmza:** Go'ya sorulan 5.055 istek (doğru, yanlış, süresi geçmiş) REST'te ve gRPC'de Rust'ta aynı cevabı alıyor (gRPC'de ASCII dışı başlıklar hariç; protokol onları zaten taşımaz). Anahtarlar uydurma; gerçek bir partnerin anahtarı kullanılmadı.
 - **Diğer girişler:** portal, dahili API ve retail oturumları ile parolalar Go'nun biçiminde. Geçişte kimse yeniden giriş yapmaz.
 - **Günlük:** Go'nun yazdığı klasör Rust'ta, Rust'ın yazdığı Go'da okunuyor. Birinin başlattığı oturumu diğeri sürdürebiliyor.
-- **Go'dan bilerek ayrılan yer:** `API_CLIENTS` içinde kurum adı yazılıysa Go adı okuyor ama kullanmıyor, partneri 1 numaralı kurumda çalıştırıyor. Rust adı kullanıyor; tanımadığı adda açılmıyor.
+- **28 Aralık 2026 eklemesi:** partner, anahtarı ve gizli anahtarıyla bir saatlik bir erişim anahtarı alıp isteklerini onunla gönderebiliyor (OAuth 2.0). İmza yöntemi de aynen çalışıyor. Partner anahtarları artık veritabanında duruyor ve portaldan yönetiliyor (S54).
+- **Go'dan bilerek ayrılan yer (artık yalnız anahtarlar aktarılırken geçerli):** `API_CLIENTS` içinde kurum adı yazılıysa Go adı okuyor ama kullanmıyor, partneri 1 numaralı kurumda çalıştırıyor. Rust adı kullanıyor; tanımadığı adda açılmıyor.
 - Giriş ve çıkış sayfaları bu fazda yok; portal ve retail ekranlarıyla birlikte geldi (Faz 5 ve 6).
 
 ### Faz 2: Tedarikçiler

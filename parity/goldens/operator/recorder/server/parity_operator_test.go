@@ -282,9 +282,11 @@ func newOperatorDesk(t *testing.T) (*operatorDesk, func()) {
 	cfg := &config.Config{SessionSecret: "synthetic-session-secret", SFInstanceURL: "https://salesforce.parity.example/",
 		SFClientID: "client", SFUsername: "abeds@parity.example", SFClientSecret: "secret", SFPassword: "password"}
 	// The keys that a client can be given.
+	keys := []config.APIClient{}
 	for _, key := range operatorKeys {
-		cfg.Clients()[key] = config.APIClient{Key: key, Secret: "secret of " + key, Mode: "live", OrganizationID: 9000004}
+		keys = append(keys, config.APIClient{Key: key, Secret: "secret of " + key, Mode: "live", OrganizationID: 9000004})
 	}
+	cfg.SetPartnerKeys(keys)
 	d.server = New(cfg, repo, slog.New(slog.DiscardHandler), nil, nil, nil)
 	notifier, letters := keptNotifier(t, d.pool, repo)
 	d.server.retailSvc.SetNotifier(notifier)

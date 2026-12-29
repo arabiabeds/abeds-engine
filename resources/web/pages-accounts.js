@@ -3,7 +3,8 @@
    ----------------------------------------------------------------------------
    /admin/clients   Clients — a USD credit limit, payment history, and the
                      hard refusal a booking over the limit gets (Step 5 of
-                     the accounts/credit-parity plan).
+                     the accounts/credit-parity plan). The partner keys under
+                     them are partner-keys.js.
 
    pageAdminUsers (Step 3, /admin/users) lives in this same file; each export
    is self-contained and does not share module state with the other.
@@ -15,6 +16,7 @@ import {
 } from './core.js';
 import { openSupplierAccess, supplierAccessSummary } from './supplier-access.js';
 import { retailLinkCellHTML, singleLimitCellHTML, clientStatusLinkNote, mountRetailLinkSection } from './client-retail-link.js';
+import { mountPartnerKeyList, mountClientKeys, apiKeyOptions } from './partner-keys.js';
 import { countryOptions, countryName } from './searchform.js';
 
 /** Wrap an action so a failure is a toast, not an unhandled rejection. */
@@ -253,16 +255,24 @@ export async function pageAdminClients(ctx) {
         </div>
       </div>
       <div id="client-list">${skeletonLines(3)}</div>
+      <div id="partner-key-list"></div>
     </div>`;
 
   const listEl = $('#client-list', ctx.view);
+  let rows = [];
+  // A key write can change a client's API key and the other way round.
+  const keyList = mountPartnerKeyList($('#partner-key-list', ctx.view), {
+    clients: () => rows, onChanged: () => reloadAll(), isStale: () => ctx.isStale(),
+  });
+  const reloadAll = () => Promise.all([load(), keyList.reload()]);
 
   async function load() {
     listEl.innerHTML = skeletonLines(3);
     try {
       const res = await api.admin.clients();
       if (ctx.isStale()) return;
-      render(res.clients || []);
+      rows = res.clients || [];
+      render(rows);
     } catch (err) {
       listEl.innerHTML = errorState(err, { retryLabel: 'Load clients again' });
       const retry = $('[data-retry]', listEl);
@@ -336,16 +346,16 @@ export async function pageAdminClients(ctx) {
     const id = row.dataset.client;
     const name = row.dataset.name || 'client';
     if (e.target.closest('[data-suppliers]')) openSupplierAccess({ kind: 'client', id, name, onSaved: () => loadAccess(id) });
-    else if (e.target.closest('[data-edit]')) openClientEditOverlay(id, name, load);
+    else if (e.target.closest('[data-edit]')) openClientEditOverlay(id, name, reloadAll);
     else if (e.target.closest('[data-pay]')) openClientPaymentOverlay(id, name, load);
   });
 
-  $('#client-new', ctx.view).addEventListener('click', () => openClientCreateOverlay(load));
+  $('#client-new', ctx.view).addEventListener('click', () => openClientCreateOverlay(reloadAll));
 
-  await load();
+  await reloadAll();
 }
 
-function clientFormFields(client) {
+function clientFormFields(client, keys) {
   const limit = client && client.credit_limit_usd !== null && client.credit_limit_usd !== undefined
     ? client.credit_limit_usd
     : '';
@@ -365,10 +375,11 @@ function clientFormFields(client) {
         <p class="ab-caption ab-muted">The point of sale sent to Expedia on this client's searches; it can change prices.${country ? ' It can be changed, not cleared.' : ''}</p>
       </div>
       <div class="ab-field">
-        <label for="cf-api-key">API key</label>
-        <input class="ab-input" id="cf-api-key" maxlength="128" autocomplete="off" value="${esc(client ? client.api_key : '')}"
-               placeholder="A configured API_CLIENTS key">
-        <p class="ab-caption ab-muted">Must match a configured API_CLIENTS credential, or leave blank to leave this client unmetered.</p>
+        <label for="cf-api-key">Live API key</label>
+        <select class="ab-input" id="cf-api-key">${apiKeyOptions(keys, client ? client.api_key || '' : '')}</select>
+        <p class="ab-caption ab-muted">The key whose live bookings are charged to this client. ${client
+          ? 'To make a new one, use API keys below.'
+          : 'To make a new one, add the client first and edit it.'}</p>
       </div>
       <div class="ab-field">
         <label for="cf-limit">Credit limit (USD)</label>
@@ -428,10 +439,14 @@ async function saveClient(surface, fn, okMessage) {
   }
 }
 
-function openClientCreateOverlay(onSaved) {
+/** The partner keys, for a client dialog; none when they cannot be read. */
+const readPartnerKeys = () => api.admin.partnerKeys.list().then((res) => res.partner_keys || []).catch(() => []);
+
+async function openClientCreateOverlay(onSaved) {
+  const keys = await readPartnerKeys();
   const overlay = openOverlay({
     title: 'New client',
-    body: clientFormFields(null),
+    body: clientFormFields(null, keys),
     footer: `<button type="button" class="ab-btn ab-btn--outline" data-close>Cancel</button>
              <button type="button" class="ab-btn ab-btn--brand" id="cf-save">${icon('plus')}<span>Add client</span></button>`,
   });
@@ -456,15 +471,21 @@ function openClientCreateOverlay(onSaved) {
 }
 
 function openClientEditOverlay(id, name, onSaved) {
-  run(() => api.admin.client(id)).then((client) => {
-    if (!client) return;
+  run(() => Promise.all([api.admin.client(id), readPartnerKeys()])).then((found) => {
+    if (!found) return;
+    let client = found[0];
+    const keys = found[1];
     // The Retail account section acts at once (its own writes); Save only
     // sends the form above it. It keeps `client` current, so the status
     // confirm below names the link as it stands when Save is pressed.
     let linkChanged = false;
     const overlay = openOverlay({
       title: `Edit ${name}`,
-      body: `${clientFormFields(client)}
+      body: `${clientFormFields(client, keys)}
+        <section class="ab-rd-section" style="margin-top:var(--space-5)">
+          ${sectionHead('API keys', '<span class="ab-caption ab-muted">Applies at once, not with Save</span>', 'ab-sec--band')}
+          <div class="ab-rd-body" id="cf-keys"></div>
+        </section>
         <section class="ab-rd-section" style="margin-top:var(--space-5)">
           ${sectionHead('Retail account', '<span class="ab-caption ab-muted">Applies at once, not with Save</span>', 'ab-sec--band')}
           <div class="ab-rd-body" id="cf-retail-link"></div>
@@ -474,6 +495,7 @@ function openClientEditOverlay(id, name, onSaved) {
       // A link write refreshes the table even when the dialog is then cancelled.
       onClose: () => { if (linkChanged) onSaved(); },
     });
+    mountClientKeys($('#cf-keys', overlay.surface), client, keys, { close: () => overlay.close(), onChanged: onSaved });
     mountRetailLinkSection($('#cf-retail-link', overlay.surface), client, {
       onChanged: (fresh) => {
         linkChanged = true;

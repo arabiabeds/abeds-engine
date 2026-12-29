@@ -339,7 +339,7 @@
                     <tr><td class="ab-td-strong">Unknown response fields</td><td>Ignore them. New fields can appear within v1 — see <a href="#versioning">Versioning</a>.</td></tr>
                     <tr><td class="ab-td-strong">List envelopes</td><td>Carry <code class="dev-code-inline">total</code>, <code class="dev-code-inline">returned</code>, <code class="dev-code-inline">limit</code> and <code class="dev-code-inline">offset</code> next to the array.</td></tr>
                     <tr><td class="ab-td-strong">Timing</td><td><code class="dev-code-inline">execution_time_ms</code> is present on search, detail and booking responses. Informational only.</td></tr>
-                    <tr><td class="ab-td-strong">CORS</td><td><code class="dev-code-inline">Access-Control-Allow-Origin: *</code> on <code class="dev-code-inline">/client/v1/**</code>, <code class="dev-code-inline">Authorization</code> allowed, <code class="dev-code-inline">OPTIONS</code> preflight handled. Never ship a live secret to a browser, though: sign on your server.</td></tr>
+                    <tr><td class="ab-td-strong">CORS</td><td><code class="dev-code-inline">Access-Control-Allow-Origin: *</code> on <code class="dev-code-inline">/client/v1/**</code>, <code class="dev-code-inline">Authorization</code> allowed, <code class="dev-code-inline">OPTIONS</code> preflight handled. Never ship a live secret to a browser, though: sign on your server. The <a href="#auth-token">token endpoint</a> is not open to pages.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -415,7 +415,8 @@ curl -s https://engine.arabiabeds.online/client/v1/stats \
               <div class="ab-alert">
                 <svg class="ab-i ab-i--md" aria-hidden="true"><use href="#i-info"/></svg>
                 <span><span class="ab-alert-title">Where to go next</span>
-                  <a href="#auth">Authentication</a> for the header format and a worked signature in three languages,
+                  <a href="#auth">Authentication</a> for the header format, a worked signature in three languages and access
+                  tokens,
                   <a href="#search">Search</a> for the request and response shapes, and
                   <a href="#tooling">SDKs &amp; tooling</a> for the Postman collection and the gRPC API.</span>
               </div>
@@ -552,8 +553,12 @@ curl -s https://engine.arabiabeds.online/client/v1/stats \
               </div>
 
               <p class="dev-p">Every <code class="dev-code-inline">/client/v1/**</code> endpoint except
-                <code class="dev-code-inline">/client/v1/health</code> requires a signed header. There is no OAuth
-                flow and no token endpoint: you sign each request with your API key and secret.</p>
+                <code class="dev-code-inline">/client/v1/health</code> requires an
+                <code class="dev-code-inline">Authorization</code> header. Your API key and secret fill it in one of two ways: sign each request, as
+                described first, or exchange them for an <a href="#auth-token">access token</a> and send that. Both
+                reach the same endpoints as the same account, and you may use both side by side.</p>
+
+              <h3 class="dev-h3">Signature</h3>
 
               <div class="dev-codeblock">
                 <div class="ab-codebar">
@@ -589,6 +594,60 @@ signature = SHA512( api_key + api_secret + timestamp )   // lowercase hex</pre>
                   from a UTC clock; a drifting server clock shows up as intermittent
                   <code class="dev-code-inline">401</code>s whose <code class="dev-code-inline">field</code> is
                   <code class="dev-code-inline">timestamp</code>.</span>
+              </div>
+
+              <h3 class="dev-h3" id="auth-token">Access token</h3>
+              <p class="dev-p">The OAuth 2.0 client credentials grant: send your API key and secret to
+                <code class="dev-code-inline">POST /client/v1/oauth/token</code>, then send the token it answers on every request until it expires.
+                Every API key can do this, test keys included.</p>
+
+              <div class="dev-codeblock">
+                <div class="ab-codebar">
+                  <span>Shell</span>
+                  <button type="button" class="ab-copybtn" data-copy-from="#code-token" aria-label="Copy the access token example">
+                    <svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-copy"/></svg><span data-copy-label>Copy</span>
+                  </button>
+                </div>
+<pre class="dev-pre" id="code-token">API_KEY=abeds_test_pk_7f3c1d29
+API_SECRET=abeds_test_sk_2b9e5a41c6d8
+
+ACCESS_TOKEN=$(curl -s https://engine.arabiabeds.online/client/v1/oauth/token \
+  -u "$API_KEY:$API_SECRET" -d grant_type=client_credentials \
+  | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+curl -s https://engine.arabiabeds.online/client/v1/stats \
+  -H "Authorization: Bearer $ACCESS_TOKEN"</pre>
+              </div>
+
+              <div class="dev-codeblock">
+                <div class="ab-codebar">
+                  <span>200 response of the token endpoint</span>
+                  <button type="button" class="ab-copybtn" data-copy-from="#code-token-res" aria-label="Copy the token response">
+                    <svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-copy"/></svg><span data-copy-label>Copy</span>
+                  </button>
+                </div>
+<pre class="ab-json" data-lang="json" id="code-token-res">{
+  "access_token": "abeds_at_eyJ2IjoxfQ.c2lnbmF0dXJl",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}</pre>
+              </div>
+
+              <div class="ab-tablewrap">
+                <table class="ab-table">
+                  <caption class="ab-visually-hidden">Access token rules</caption>
+                  <thead>
+                    <tr><th scope="col">Topic</th><th scope="col">Rule</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td class="ab-td-strong">Request</td><td>A form, not JSON. The key and secret go in HTTP Basic, or in the form as <code class="dev-code-inline">client_id</code> and <code class="dev-code-inline">client_secret</code>; never both, never in the URL. There are no scopes.</td></tr>
+                    <tr><td class="ab-td-strong">Lifetime</td><td><code class="dev-code-inline">expires_in</code> seconds. There is no refresh token: request a new one the same way. Reuse a token until shortly before it expires instead of requesting one per call.</td></tr>
+                    <tr><td class="ab-td-strong">Refused token</td><td><code class="dev-code-inline">401 unauthorized</code> with <code class="dev-code-inline">details.reason</code> <code class="dev-code-inline">token_expired</code> (request a new token and repeat the call) or <code class="dev-code-inline">token_invalid</code>.</td></tr>
+                    <tr><td class="ab-td-strong">Token endpoint errors</td><td>OAuth 2.0 errors, not the <a href="#errors">error envelope</a>: <code class="dev-code-inline">{"error": "invalid_client", "error_description": "..."}</code>. Repeated failures are <code class="dev-code-inline">429</code> with <code class="dev-code-inline">Retry-After</code>.</td></tr>
+                    <tr><td class="ab-td-strong">Where to call it</td><td>From your server. The token endpoint answers no CORS header, so a page cannot call it.</td></tr>
+                    <tr><td class="ab-td-strong">New secret</td><td>When your secret is changed, every token issued with the old one stops working at once.</td></tr>
+                  </tbody>
+                </table>
               </div>
 
               <h3 class="dev-h3">Response header</h3>
@@ -750,7 +809,7 @@ string stats = await http.GetStringAsync("/client/v1/stats");</pre>
                   </thead>
                   <tbody>
                     <tr><td class="ab-td-strong"><code class="dev-code-inline">invalid_request</code></td><td data-label="HTTP" class="ab-num">400</td><td>The request is malformed: bad JSON, a missing or badly formatted field, an unknown <code class="dev-code-inline">sort</code> or filter value, a stay longer than 30 nights. Fix the request; retrying it unchanged fails again.</td></tr>
-                    <tr><td class="ab-td-strong"><code class="dev-code-inline">unauthorized</code></td><td data-label="HTTP" class="ab-num">401</td><td>Missing, malformed or wrong signature, unknown key, or a timestamp outside <span class="ab-num">±300&nbsp;s</span> (then <code class="dev-code-inline">field</code> is <code class="dev-code-inline">timestamp</code> and <code class="dev-code-inline">details.skew_seconds</code> says by how much).</td></tr>
+                    <tr><td class="ab-td-strong"><code class="dev-code-inline">unauthorized</code></td><td data-label="HTTP" class="ab-num">401</td><td>Missing, malformed or wrong signature, unknown key, or a timestamp outside <span class="ab-num">±300&nbsp;s</span> (then <code class="dev-code-inline">field</code> is <code class="dev-code-inline">timestamp</code> and <code class="dev-code-inline">details.skew_seconds</code> says by how much). For an <a href="#auth-token">access token</a>, <code class="dev-code-inline">details.reason</code> is <code class="dev-code-inline">token_expired</code> or <code class="dev-code-inline">token_invalid</code>.</td></tr>
                     <tr><td class="ab-td-strong"><code class="dev-code-inline">forbidden</code></td><td data-label="HTTP" class="ab-num">403</td><td>Authenticated but not allowed in this mode — for example the webhook simulator with a test credential.</td></tr>
                     <tr><td class="ab-td-strong"><code class="dev-code-inline">not_entitled</code></td><td data-label="HTTP" class="ab-num">403</td><td>Your account does not include the API module this endpoint belongs to. Contact ArabiaBeds.</td></tr>
                     <tr><td class="ab-td-strong"><code class="dev-code-inline">not_found</code></td><td data-label="HTTP" class="ab-num">404</td><td>Unknown property, region or itinerary; an unknown or expired <code class="dev-code-inline">rate_id</code> or <code class="dev-code-inline">prebook_token</code>. An itinerary created by another credential is also <code class="dev-code-inline">404</code>.</td></tr>
@@ -874,7 +933,7 @@ string stats = await http.GetStringAsync("/client/v1/stats");</pre>
                 <h2 class="ab-sec-title" id="endpoints-h">Endpoints</h2>
                 <span class="ab-sec-rule"></span>
               </div>
-              <p class="dev-p">Seven groups. Unless an endpoint says otherwise, it needs the signed
+              <p class="dev-p">Seven groups. Unless an endpoint says otherwise, it needs the
                 <a href="#auth">partner header</a>, follows the <a href="#overview">conventions</a>, and reports
                 failures with the <a href="#errors">error envelope</a>.</p>
             </section>
@@ -2502,7 +2561,7 @@ string stats = await http.GetStringAsync("/client/v1/stats");</pre>
                     <p class="ab-caption">The environment file carries <code class="dev-code-inline">base_url</code>,
                       <code class="dev-code-inline">api_key</code> and <code class="dev-code-inline">api_secret</code> as
                       variables, and the collection's pre-request script computes a fresh timestamp and signature for
-                      every call, so no request stores a secret or a stale date.</p>
+                      every call, so no request stores a secret or a stale date. Two requests show the access token.</p>
                     <hr class="ab-rule">
                     <p class="ab-caption">Prefer a spec? The <a href="/dev/openapi.json">OpenAPI document</a>
                       (<code class="dev-code-inline">/dev/openapi.json</code>) describes the same surface for code
@@ -2573,7 +2632,8 @@ Console.WriteLine($"{reply.TotalMatched} properties in {reply.ExecutionTimeMs} m
                       the proto files.</span></li>
                     <li><svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-key"/></svg>
                       <span>Auth is metadata key <code>authorization</code> carrying the exact
-                      <a href="#auth">header value</a>. Failure is <code>UNAUTHENTICATED</code>.</span></li>
+                      <a href="#auth">header value</a>, a signature or an access token. Failure is
+                      <code>UNAUTHENTICATED</code>.</span></li>
                     <li><svg class="ab-i ab-i--sm" aria-hidden="true"><use href="#i-sitemap"/></svg>
                       <span>Services mirror REST: <code>ContentService</code>, <code>GeographyService</code>,
                       <code>SearchService</code>, <code>BookingService</code>, <code>MessagingService</code>,

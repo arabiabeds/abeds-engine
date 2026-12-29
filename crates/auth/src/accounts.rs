@@ -195,7 +195,7 @@ impl Accounts {
     /// Lets a change count at once here. The tick reads the keys again anyway, so a failure is no reason to say that the
     /// change was not saved.
     async fn reload_keys(&self) {
-        if let Err(error) = self.clients.reload_issued(&self.sealer).await {
+        if let Err(error) = self.clients.reload().await {
             tracing::error!(%error, "the partner keys could not be read again after a change of accounts");
         }
     }

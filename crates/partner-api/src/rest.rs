@@ -26,6 +26,7 @@ pub mod guard;
 pub mod input;
 pub mod messaging;
 pub mod meta;
+pub mod oauth;
 pub mod output;
 pub mod search;
 pub mod session;

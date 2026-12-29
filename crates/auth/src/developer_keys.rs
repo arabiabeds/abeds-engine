@@ -7,11 +7,8 @@ use abeds_db::api_credentials::{self, NewCredential};
 use abeds_foundation::seal::Sealer;
 use jiff::Timestamp;
 
+use crate::client::new_pair;
 use crate::{Mode, Secret};
-
-/// The first letters tell a key from its secret, and a test key from a live one.
-const TEST_KEY: &str = "abeds_test_pk_";
-const TEST_SECRET: &str = "abeds_test_sk_";
 
 /// An active key as the account that owns it sees it.
 #[derive(Debug)]
@@ -47,13 +44,13 @@ pub(crate) async fn issue_test_key(
     name: &str,
     by: &str,
 ) -> laravel::Result<bool> {
-    let secret = format!("{TEST_SECRET}{}", hex::encode(rand::random::<[u8; 20]>()));
-    let (secret_nonce, secret_ciphertext) = sealer.seal_parts(secret.as_bytes());
+    let (api_key, secret) = new_pair(Mode::Test);
+    let (secret_nonce, secret_ciphertext) = sealer.seal_parts(secret.expose().as_bytes());
     let new = NewCredential {
         organization_id,
         portal_user_id: account_id,
         name,
-        api_key: format!("{TEST_KEY}{}", hex::encode(rand::random::<[u8; 8]>())),
+        api_key,
         mode: Mode::Test.as_str(),
         secret_ciphertext,
         secret_nonce,

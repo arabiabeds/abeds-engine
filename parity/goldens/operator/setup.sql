@@ -54,6 +54,18 @@ INSERT INTO own_portal.clients (id, organization_id, name, api_key, credit_limit
         (9000003, 9000001, 'Client of the others', 'parity-others', 10, 'active'),
         (9000004, 9000004, 'Alone', NULL, 100.25, 'active'), (9000005, 9000004, 'Suspended', NULL, NULL, 'suspended'),
         (9000006, 9000004, 'Another one', NULL, 0, 'active');
+-- The keys that a client can be given. Each has the secret "secret of <key>", sealed with 32 times the byte 7.
+INSERT INTO own_portal.api_credentials (id, organization_id, name, api_key, mode, secret_nonce, secret_ciphertext, created_by)
+    OVERRIDING SYSTEM VALUE
+    SELECT 9000100 + row_number() OVER (ORDER BY key), organization_id, key, key, 'live', decode(nonce, 'hex'), decode(secret, 'hex'), 'setup'
+    FROM (VALUES
+        ('parity-one-limit', 9000004, '010101010101010101010101', '0584eac5f5cbcc61b7f4ac40025e044885947a9135fb527e3145851c4b286866aab8743691c6b2e0c1d4'),
+        ('parity-own-limit', 9000004, '020202020202020202020202', '69d18a753e9f95487c70f6d690ebb803e77c1f945dda43d9af7eefc53ac0441bd572a0e9880de253587a'),
+        ('parity-others', 9000004, '030303030303030303030303', '569bc0713f5c7e2d1c60333d993e8b75c0539487d1e7e70fd0aa81f1ca9007ea7afbacdd6af31d'),
+        ('parity-free-1', 9000004, '040404040404040404040404', '26564bba039d5b676e82ddaf7f18a7042fd1b82640bf8ad7ac56a8025772d3db1620cfed7839cc'),
+        ('parity-free-2', 9000004, '050505050505050505050505', '9194e45ab4e95f5c86572d11f704fdcd7a207a6696f370d7e4a91656fa11ac9aafe8e9a88b7c14'),
+        ('parity-free-3', 9000004, '060606060606060606060606', 'fee0ed62ebc9a282556d860b873461d7d6bae38baf614c8962999921e48d42c92a28ee546a6387')
+        ) AS keys (key, organization_id, nonce, secret);
 SELECT setval(pg_get_serial_sequence('own_portal.client_payments', 'id'), 9100000);
 INSERT INTO own_portal.client_payments (client_id, amount_usd, recorded_by, created_at) VALUES
     (9000001, 250.5, 'setup', '2025-05-01Z'), (9000001, 99.99, 'setup', '2025-05-02Z'), (9000002, 1, 'setup', '2025-05-01Z');
