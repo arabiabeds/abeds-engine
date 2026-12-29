@@ -267,7 +267,7 @@ async fn an_issued_key_stops_with_its_owner() -> laravel::Result<()> {
     let issued = clients.find("abeds_test_pk_1").unwrap();
     assert_eq!((issued.secret.expose(), issued.mode), ("issued-secret", Mode::Test));
     // A developer's key says nothing about whether partners can call.
-    assert!(issued.is_developer && !clients.has_partner());
+    assert!(issued.portal_user_id.is_some() && !clients.has_partner());
 
     db::query!("UPDATE own_portal.portal_users SET status = 'disabled' WHERE username = 'dev'")
         .update()

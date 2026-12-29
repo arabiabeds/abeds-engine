@@ -1,6 +1,9 @@
 //! Another secret for a key of the partner API.
 
+use std::sync::Arc;
+
 use abeds_auth::internal::Operator;
+use abeds_db::to_the_end;
 use abeds_retail::RetailService;
 use axum::Extension;
 use laravel::prelude::*;
@@ -22,7 +25,10 @@ pub async fn store(
     request: Request,
 ) -> laravel::Result<Response> {
     let form: Form = read(&request)?;
-    let desk = service.desk(&operator);
-    let made = desk.replace_partner_secret(&api_key, &form.old_secret_ends).await?;
-    with_secret(StatusCode::OK, made)
+    let service: Arc<RetailService> = service.into();
+    let work = async move {
+        let desk = service.desk(&operator);
+        desk.replace_partner_secret(&api_key, &form.old_secret_ends).await
+    };
+    with_secret(StatusCode::OK, to_the_end(work).await??)
 }

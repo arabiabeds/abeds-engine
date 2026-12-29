@@ -5,7 +5,8 @@ them new secrets.
 
 `requests.jsonl.gz` has 1,400 requests. Each comes with its answer and with the rows it changed. A key and a secret are
 new each time, so only their form is compared. A key that was just made gets the name `parity-made-<id>` before the
-next request, which can then ask for it.
+next request, which can then ask for it. The Go service reads all keys once before the first request, as it does when it
+starts, so `in_force` in its answers means what it means in production.
 
 | File | What it is |
 |---|---|

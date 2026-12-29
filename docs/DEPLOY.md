@@ -71,6 +71,11 @@ does the same from here, and `--dry-run` shows what it would copy. From then on 
 partners' secrets, so the backup (S3) comes first. While `API_CLIENTS` is still set, the start names in the log the keys
 that the table lacks.
 
+A key that is disabled, or a secret that is replaced at once, ends right away in the service whose portal was used. **The
+other service still takes it until it reads the table again:** up to 10 seconds here and 30 in the Go service, longer
+while it cannot reach the database. After a leak, look at the key in the portal of both: "Not in force yet" beside it
+says that the service is still behind.
+
 **Not read here:** `IMAGE_CDN_TRUSTED_PROXIES` of the Go service. The address of a caller is what Traefik and Cloudflare
 say, whatever the caller claims, and Cloudflare's networks are in `src/http/caller.rs`. Whoever knows the address of the
 server itself can still come past our zone at Cloudflare: Authenticated Origin Pulls, with a certificate of our own,

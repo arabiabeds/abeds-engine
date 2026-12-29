@@ -153,8 +153,11 @@ impl Registry {
             Ok(())
         })
         .await?;
-        self.reload_access().await;
-        self.access(operator, holder).await
+        let is_reloaded = self.reload_access().await;
+        let mut page = self.access(operator, holder).await?;
+        // Without the reading the older rules still count.
+        page.rules_loaded &= is_reloaded;
+        Ok(page)
     }
 
     /// The changes of a rule, the last one first, and how many there are.

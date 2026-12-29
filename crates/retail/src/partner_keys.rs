@@ -6,11 +6,16 @@
 //! enable, disable the key goes on under its name, with everything that is booked under it
 //! ```
 //!
-//! A client has one live and one test key at most. Every change counts at once on this server, over REST and gRPC, and
-//! within seconds on the others, which read the table again and again.
+//! A client has one live and one test key at most. What a change takes away ends at once on this server, over REST and
+//! gRPC. What it adds comes with the reading after it, and `in_force` in the answer says whether that has happened. The
+//! other servers follow with their next reading, seconds later: a leaked secret can work there until then, and longer
+//! while they cannot reach the database.
+//!
+//! A request that is dropped in the middle must not leave a disabled key working, so who calls a change here lets it run
+//! [to the end](abeds_db::to_the_end).
 
 use abeds_auth::Secret;
-use abeds_auth::client::{Mode, Module, Modules, new_pair, new_secret};
+use abeds_auth::client::{Clients, Mode, Module, Modules, Turn, new_pair, new_secret};
 use abeds_db::partner_keys::{self, Event, Locked, NewPartnerKey, PartnerKey};
 use abeds_db::{Error, Result, client_links, clients};
 use abeds_foundation::error::ApiError;
@@ -34,12 +39,17 @@ pub struct KeyView {
     key: PartnerKey,
     /// Whether everybody knows it. It can be neither disabled nor get another secret.
     public_sandbox: bool,
+    /// Whether this server treats it as it is stored, see [`Clients::is_in_force`].
+    in_force: bool,
 }
 
-impl From<PartnerKey> for KeyView {
-    fn from(key: PartnerKey) -> Self {
-        let public_sandbox = key.api_key == PUBLIC_SANDBOX;
-        Self { key, public_sandbox }
+impl KeyView {
+    fn new(key: PartnerKey, clients: &Clients) -> Self {
+        Self {
+            public_sandbox: key.api_key == PUBLIC_SANDBOX,
+            in_force: clients.is_in_force(&key),
+            key,
+        }
     }
 }
 
@@ -67,7 +77,8 @@ pub struct KeyForm {
 impl OperatorDesk<'_> {
     pub async fn partner_keys(&self) -> Result<Vec<KeyView>> {
         let keys = partner_keys::of_organization(self.operator.organization_id).await?;
-        Ok(keys.into_iter().map(KeyView::from).collect())
+        let clients = &self.retail.clients;
+        Ok(keys.into_iter().map(|key| KeyView::new(key, clients)).collect())
     }
 
     /// What was done to a key, the newest first.
@@ -96,7 +107,8 @@ impl OperatorDesk<'_> {
 
         let organization_id = self.operator.organization_id;
         let actor = &self.operator.name;
-        let key = db::transaction(async |tx| {
+        let turn = self.retail.clients.turn().await;
+        let made = db::transaction(async |tx| {
             let sealed = self.retail.clients.seal(tx, &secret).await?;
             client_links::lock(tx, organization_id, client_id).await?;
             let client = clients::find(organization_id, client_id)
@@ -119,12 +131,14 @@ impl OperatorDesk<'_> {
             let details = json!({ "mode": mode, "client_id": client_id, "modules": modules });
             self.written(tx, id, "created", details).await
         });
-        let key = key.await.map_err(|error| match db::is_unique_violation(&error) {
-            true => has_one(),
-            false => error,
-        })?;
-        self.apply_keys().await;
-        Ok((key, secret))
+        let key = turn
+            .write(made)
+            .await
+            .map_err(|error| match db::is_unique_violation(&error) {
+                true => has_one(),
+                false => error,
+            })?;
+        Ok((self.put_into_force(turn, key).await, secret))
     }
 
     /// Gives a key another secret. `old_ends` is `now`, or `after_24_hours` for a partner that has to take the new one
@@ -141,7 +155,8 @@ impl OperatorDesk<'_> {
             }
         };
         keep_public(api_key)?;
-        let done = db::transaction(async |tx| {
+        let turn = self.retail.clients.turn().await;
+        let replaced = db::transaction(async |tx| {
             let key = self.lock_key(tx, api_key).await?;
             if !key.is_active {
                 let message = "the key is disabled; enable it before rotating its secret";
@@ -158,10 +173,9 @@ impl OperatorDesk<'_> {
             let until = partner_keys::replace_secret(tx, key.id, sealed, grace, &self.operator.name).await?;
             let details = json!({ "previous_secret_until": until });
             Ok((self.written(tx, key.id, "rotated", details).await?, secret))
-        })
-        .await?;
-        self.apply_keys().await;
-        Ok(done)
+        });
+        let (key, secret) = turn.write(replaced).await?;
+        Ok((self.put_into_force(turn, key).await, secret))
     }
 
     /// Disables or enables a key. One that is so already stays as it is.
@@ -169,18 +183,22 @@ impl OperatorDesk<'_> {
         if !is_active {
             keep_public(api_key)?;
         }
-        let key = db::transaction(async |tx| {
+        let turn = self.retail.clients.turn().await;
+        let changed = db::transaction(async |tx| {
             let key = self.lock_key(tx, api_key).await?;
             if key.is_active == is_active {
-                return view(tx, key.id).await;
+                return find(tx, key.id).await;
+            }
+            if is_active {
+                // It is disabled, so a server that still takes it is behind. It comes back like a new key.
+                turn.remove(api_key);
             }
             partner_keys::set_active(tx, key.id, is_active, &self.operator.name).await?;
             let action = if is_active { "enabled" } else { "disabled" };
             self.written(tx, key.id, action, json!({})).await
         });
-        let key = key.await?;
-        self.apply_keys().await;
-        Ok(key)
+        let key = turn.write(changed).await?;
+        Ok(self.put_into_force(turn, key).await)
     }
 
     pub async fn update_partner_key(&self, api_key: &str, form: &KeyForm) -> Result<KeyView> {
@@ -190,7 +208,8 @@ impl OperatorDesk<'_> {
         }
         let modules = modules.to_names();
         let client_id = form.client_id;
-        let key = db::transaction(async |tx| {
+        let turn = self.retail.clients.turn().await;
+        let changed = db::transaction(async |tx| {
             // The client before the key, as when one is made.
             if let Some(client_id) = client_id {
                 let client = client_links::lock(tx, self.operator.organization_id, client_id).await?;
@@ -205,12 +224,14 @@ impl OperatorDesk<'_> {
             let details = json!({ "name": name, "modules": modules, "client_id": client_id });
             self.written(tx, key.id, "updated", details).await
         });
-        let key = key.await.map_err(|error| match db::is_unique_violation(&error) {
-            true => refused(ApiError::conflict("that client already has a test key").with_field("client_id")),
-            false => error,
-        })?;
-        self.apply_keys().await;
-        Ok(key)
+        let key = turn
+            .write(changed)
+            .await
+            .map_err(|error| match db::is_unique_violation(&error) {
+                true => refused(ApiError::conflict("that client already has a test key").with_field("client_id")),
+                false => error,
+            })?;
+        Ok(self.put_into_force(turn, key).await)
     }
 
     async fn lock_key(&self, tx: &mut Transaction<'_>, api_key: &str) -> Result<Locked> {
@@ -219,24 +240,21 @@ impl OperatorDesk<'_> {
     }
 
     /// Notes a change that was made, and answers with the key as it is now.
-    async fn written(&self, tx: &mut Transaction<'_>, id: i64, action: &str, details: Value) -> Result<KeyView> {
+    async fn written(&self, tx: &mut Transaction<'_>, id: i64, action: &str, details: Value) -> Result<PartnerKey> {
         partner_keys::record(tx, id, action, &self.operator.name, details).await?;
-        view(tx, id).await
+        find(tx, id).await
     }
 
-    /// Lets a change count at once here. What the client may be sold comes first, so that a new key never works before its
-    /// limits do. The change is saved by now, and a reading that fails is made up for by the next one.
-    async fn apply_keys(&self) {
-        self.retail.reload_access().await;
-        if let Err(error) = self.retail.clients.reload().await {
-            tracing::error!(%error, "the partner keys could not be read again after a change");
-        }
+    /// Lets a saved change count here, and answers with the key as the pages read it.
+    async fn put_into_force(&self, mut turn: Turn<'_>, key: PartnerKey) -> KeyView {
+        turn.apply(&key);
+        turn.confirm().await;
+        KeyView::new(key, &self.retail.clients)
     }
 }
 
-async fn view(tx: &mut Transaction<'_>, id: i64) -> Result<KeyView> {
-    let key = partner_keys::find(tx, id).await?;
-    key.map(KeyView::from).ok_or_else(no_such_key)
+async fn find(tx: &mut Transaction<'_>, id: i64) -> Result<PartnerKey> {
+    partner_keys::find(tx, id).await?.ok_or_else(no_such_key)
 }
 
 /// The name and the modules, as a new key and a changed one have them.

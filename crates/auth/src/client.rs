@@ -5,14 +5,16 @@
 //! ```
 //!
 //! A request costs no database read. The keys themselves are looked after in [`partner_keys`](crate::partner_keys) and
-//! [`developer_keys`](crate::developer_keys).
+//! [`developer_keys`](crate::developer_keys), and who changes one takes the [turn] here.
+
+mod turn;
 
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
-use abeds_db::api_credentials::{self, ApiCredential};
-use abeds_db::partner_keys::{self, Sealed};
+use abeds_db::api_credentials::ApiCredential;
+use abeds_db::partner_keys::{self, PartnerKey, Sealed};
 use abeds_foundation::error::{ApiError, Code};
 use abeds_foundation::seal::Sealer;
 use jiff::Timestamp;
@@ -20,6 +22,8 @@ use laravel::db::Transaction;
 use laravel::rate_limit::{self, Limit};
 use serde::Serialize;
 use tokio::sync::Mutex;
+use turn::Found;
+pub use turn::{SupplierRules, Turn};
 
 use crate::access_token::{self, Signer};
 use crate::{ConfigError, Principal, Secret};
@@ -185,8 +189,8 @@ pub struct Client {
     pub name: String,
     pub modules: Modules,
     pub organization_id: i64,
-    /// Whether it is the test key of a developer's account, and no partner's.
-    pub is_developer: bool,
+    /// The account of the developer whose test key it is. `None` for a partner's key.
+    pub portal_user_id: Option<i64>,
 }
 
 impl Client {
@@ -201,7 +205,7 @@ impl Client {
             mode,
             modules: Modules::default(),
             organization_id: 1,
-            is_developer: false,
+            portal_user_id: None,
         }
     }
 
@@ -234,7 +238,7 @@ impl Client {
             name: stored.name.clone(),
             modules: Modules::stored(stored.modules.as_deref()),
             organization_id: stored.organization_id,
-            is_developer: stored.is_developer,
+            portal_user_id: stored.portal_user_id,
         };
         Some((client, is_whole))
     }
@@ -288,16 +292,10 @@ pub struct Clients {
     limit: Option<Limit>,
     /// `None` when this server takes no access tokens.
     tokens: Option<Signer>,
-    /// What the last reload found. Held while the keys are read, so that an older read never replaces a newer one.
+    /// What new keys wait for. `None` when nobody is restricted here.
+    rules: Option<Arc<dyn SupplierRules>>,
+    /// What the last reading found, for whoever has the [`Turn`].
     found: Mutex<Option<Found>>,
-}
-
-/// What there is to say about the keys of a reload.
-#[derive(PartialEq, Eq)]
-struct Found {
-    has_partner: bool,
-    /// The keys with a secret that cannot be opened.
-    unreadable: Vec<String>,
 }
 
 impl Clients {
@@ -332,6 +330,15 @@ impl Clients {
     pub fn with_tokens(self, signer: Signer) -> Self {
         Self {
             tokens: Some(signer),
+            ..self
+        }
+    }
+
+    /// Takes a new key only after these rules were read again.
+    #[must_use]
+    pub fn under(self, rules: Arc<dyn SupplierRules>) -> Self {
+        Self {
+            rules: Some(rules),
             ..self
         }
     }
@@ -382,42 +389,30 @@ impl Clients {
     /// the partners are still missing.
     #[must_use]
     pub fn has_partner(&self) -> bool {
-        self.read(|index| index.values().any(|client| !client.is_developer))
+        self.read(|index| index.values().any(|client| client.portal_user_id.is_none()))
     }
 
     /// Reads the keys again. On an error the current ones stay, so that a short database problem locks nobody out.
     ///
     /// A key that cannot be opened is left out alone: one damaged row costs one partner and not all of them. When none can
     /// be, it is the key of this server that is wrong. The Go service changes keys too, so only reading again shows a
-    /// change.
+    /// change. New keys that have to wait for the supplier rules are no error: the log names them.
     pub async fn reload(&self) -> laravel::Result<()> {
-        let Some(sealer) = &self.sealer else { return Ok(()) };
-        let mut last = self.found.lock().await;
-        let mut clients = Vec::new();
-        let mut unreadable = Vec::new();
-        for stored in api_credentials::active().await? {
-            let opened = Client::open(sealer, &stored);
-            if !matches!(opened, Some((_, true))) {
-                unreadable.push(stored.api_key);
-            }
-            clients.extend(opened.map(|(client, _)| client));
-        }
-        if clients.is_empty() && !unreadable.is_empty() {
-            return Err(
-                ConfigError("SUPPLIER_CREDENTIALS_KEY opens none of the stored partner keys".to_owned()).into(),
-            );
-        }
+        self.turn().await.reload().await
+    }
 
-        let found = Found {
-            has_partner: clients.iter().any(|client| !client.is_developer),
-            unreadable,
+    /// Whether this server treats a key as it is stored: it refuses a disabled one, and takes one that works with exactly
+    /// its secrets, the end of the older one and its modules.
+    #[must_use]
+    pub fn is_in_force(&self, key: &PartnerKey) -> bool {
+        let held = self.find(&key.api_key);
+        let Some(stored) = key.credential() else {
+            return held.is_none();
         };
-        if last.as_ref() != Some(&found) {
-            found.report(clients.len());
-        }
-        *last = Some(found);
-        self.replace(clients);
-        Ok(())
+        let stored = self.open(&stored).map(|(client, _)| client);
+        held.zip(stored).is_some_and(|(held, stored)| {
+            held.secret == stored.secret && held.previous == stored.previous && held.modules == stored.modules
+        })
     }
 
     /// Replaces the keys as a whole: one that is not in the new set stops working.
@@ -426,7 +421,7 @@ impl Clients {
             .into_iter()
             .map(|client| (client.key.clone(), Arc::new(client)))
             .collect();
-        *self.index.write().unwrap_or_else(PoisonError::into_inner) = index;
+        self.change(|current| *current = index);
     }
 
     /// Seals a secret for the table.
@@ -459,27 +454,16 @@ impl Clients {
         unseal(self.sealer.as_ref()?, nonce, ciphertext)
     }
 
+    /// Opens a stored key, see [`Client::open`].
+    fn open(&self, stored: &ApiCredential) -> Option<(Client, bool)> {
+        Client::open(self.sealer.as_ref()?, stored)
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Index)) {
+        change(&mut self.index.write().unwrap_or_else(PoisonError::into_inner));
+    }
+
     fn read<T>(&self, look: impl FnOnce(&Index) -> T) -> T {
         look(&self.index.read().unwrap_or_else(PoisonError::into_inner))
-    }
-}
-
-impl Found {
-    fn report(&self, keys: usize) {
-        if !self.unreadable.is_empty() {
-            let keys = &self.unreadable;
-            tracing::error!(
-                ?keys,
-                "these partner keys have a secret that cannot be opened: change it at /admin/clients"
-            );
-        }
-        if self.has_partner {
-            tracing::info!(keys, "the partner keys are loaded");
-        } else {
-            tracing::error!(
-                "there is no partner key, so the partner API is not available: run partner-keys:import, or create keys at \
-                 /admin/clients"
-            );
-        }
     }
 }

@@ -11,6 +11,10 @@
    A secret is in one answer only, the create's or the rotate's. It is shown
    once by showSecret(), is never kept in a variable that outlives that dialog
    and cannot be read again.
+
+   A key's in_force is false while the server does not yet treat it as it is
+   stored (it has not read the key, or its client's supplier limits, yet). The list,
+   the key's dialog, the new secret's dialog and the message after a write say so.
    ========================================================================== */
 
 import {
@@ -30,10 +34,20 @@ const EVENT_TEXT = {
 const modeName = (mode) => (mode === 'live' ? 'Live' : 'Test');
 const isActive = (k) => k.status === 'active';
 
+const NOT_IN_FORCE = 'This server does not apply it yet: it has not been able to read the key, or its client’s supplier limits, since the change. It tries again every 30 seconds; open this page again to see whether it works.';
+
+const waits = (k) => k.in_force === false;
+
+const notInForceHTML = (k) => (waits(k) ? alertStrip(NOT_IN_FORCE, 'warning', 'Saved, but not in force yet') : '');
+
+/** Say that a write was saved, and that the server does not apply it yet if so. */
+const saved = (k, message) => (waits(k) ? toast(`${message} ${NOT_IN_FORCE}`, 'warning') : toast(message));
+
 function statusHTML(k) {
-  return isActive(k)
+  return (isActive(k)
     ? '<span class="ab-status ab-status--success">Active</span>'
-    : '<span class="ab-status ab-status--neutral">Disabled</span>';
+    : '<span class="ab-status ab-status--neutral">Disabled</span>')
+    + (waits(k) ? ' <span class="ab-status ab-status--warning">Not in force yet</span>' : '');
 }
 
 /** What is said about a key's secret: never the secret. */
@@ -79,6 +93,7 @@ function showSecret({ partner_key: key, api_secret: secret }, onDone) {
     title: `${modeName(key.mode)} key of ${key.client_name || key.name}`,
     dismissable: false,
     body: `<div class="ab-stack-3" data-pk-secret>
+        ${notInForceHTML(key)}
         ${alertStrip('Copy it now and give it to the partner over a safe channel. It is not shown again; if it is lost, change the secret.', 'warning', 'The secret is shown once')}
         ${secretLine('pk-new-key', 'API key (client_id)', key.api_key)}
         ${secretLine('pk-new-secret', 'Secret (client_secret)', secret)}
@@ -153,8 +168,7 @@ function openRotate(k, onChanged) {
 function confirmActive(k, active, onChanged) {
   const act = async () => {
     try {
-      await api.admin.partnerKeys.setActive(k.api_key, active);
-      toast(active ? `${k.name} works again.` : `${k.name} is disabled.`);
+      saved(await api.admin.partnerKeys.setActive(k.api_key, active), `${k.name} is ${active ? 'enabled' : 'disabled'}.`);
     } catch (err) {
       failed(err);
     }
@@ -206,6 +220,7 @@ function openKey(k, { keys, clients, modules }, onChanged) {
   const overlay = openOverlay({
     title: k.name,
     body: `<div class="ab-stack-3">
+        ${notInForceHTML(k)}
         <div class="ab-kv">
           <div class="ab-kv-row"><span class="ab-kv-k">API key</span><span class="ab-kv-v" data-pk-key>${esc(k.api_key)}</span></div>
           <div class="ab-kv-row"><span class="ab-kv-k">Mode</span><span class="ab-kv-v">${esc(modeName(k.mode))} ${statusHTML(k)}</span></div>
@@ -260,12 +275,11 @@ function openKey(k, { keys, clients, modules }, onChanged) {
     };
     if (client && client.value) payload.client_id = Number(client.value);
     try {
-      await api.admin.partnerKeys.update(k.api_key, payload);
+      saved(await api.admin.partnerKeys.update(k.api_key, payload), 'Partner key updated.');
     } catch (err) {
       failed(err);
       return;
     }
-    toast('Partner key updated.');
     overlay.close();
     onChanged();
   });

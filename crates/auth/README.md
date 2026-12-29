@@ -25,5 +25,10 @@ takes the tokens of the other. A request that names one way to sign in is never 
 a start. Nothing else reads that setting. A row whose secret cannot be opened costs one partner. When no row
 can be opened, the credentials key of the server is the wrong one, and the keys it had stay.
 
+What a change takes away (a key, an older secret, a module) ends at once on the server that makes it, also when the
+table cannot be read again right after. A new or enabled key works only after the supplier rules were read behind it,
+because without its client's rule it would be sold every supplier. Until then the answers say `in_force: false`, and so
+does the portal. Another server follows with its next reading.
+
 One answer differs from Go on purpose: an unknown portal user name takes as long to refuse as a wrong
 password.

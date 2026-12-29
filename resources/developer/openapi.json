@@ -17627,7 +17627,8 @@
                       "description": "What is enforced; for an agency the intersection along its chain."
                     },
                     "rules_loaded": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "false when the rule was saved and this server could not read the rules back (or never read them): the older rules stay enforced until a read succeeds, tried every 30 s."
                     },
                     "available_suppliers": {
                       "type": "array",
@@ -17938,7 +17939,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created, and in force on REST and gRPC.",
+            "description": "Created. `partner_key.in_force` says whether REST and gRPC accept it already; the secret is answered either way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18054,7 +18055,7 @@
         ],
         "operationId": "internalRotatePartnerKey",
         "summary": "Change a partner API key's secret",
-        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. `now` refuses every older secret from that moment; `after_24_hours` keeps the old one working beside the new one for 24 hours, on REST, gRPC and access tokens. 409 for a disabled key, for the public sandbox key, and for `after_24_hours` while such a period is running. The answer carries the secret, with `Cache-Control: no-store`; it cannot be read again.",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. `now` refuses every older secret from that moment (on another server, at its next successful refresh: up to 30 s, longer while it cannot read the database); `after_24_hours` keeps the old one working beside the new one for 24 hours, on REST, gRPC and access tokens. 409 for a disabled key, for the public sandbox key, and for `after_24_hours` while such a period is running. The answer carries the secret, with `Cache-Control: no-store`; it cannot be read again.",
         "security": [
           {
             "PortalSession": []
@@ -18094,7 +18095,7 @@
         },
         "responses": {
           "200": {
-            "description": "The new secret, in force.",
+            "description": "The new secret. `partner_key.in_force` is false only for a key that was not accepted before either.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18128,7 +18129,7 @@
         ],
         "operationId": "internalDisablePartnerKey",
         "summary": "Disable a partner API key",
-        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. Every call with the key is refused from that moment, and an old secret still in its period ends. Bookings, holds and the client stay. 409 for the public sandbox key. Repeating it is no error.",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. Every call with the key is refused from that moment (on another server, at its next successful refresh: up to 30 s, longer while it cannot read the database), and an old secret still in its period ends. Bookings, holds and the client stay. 409 for the public sandbox key. Repeating it is no error.",
         "security": [
           {
             "PortalSession": []
@@ -19172,7 +19173,8 @@
                       "description": "What is enforced; for an agency the intersection along its chain."
                     },
                     "rules_loaded": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "false when the rule was saved and this server could not read the rules back (or never read them): the older rules stay enforced until a read succeeds, tried every 30 s."
                     },
                     "available_suppliers": {
                       "type": "array",
@@ -29064,6 +29066,10 @@
           "public_sandbox": {
             "type": "boolean",
             "description": "The documented public sandbox key: its secret cannot be changed and it cannot be disabled."
+          },
+          "in_force": {
+            "type": "boolean",
+            "description": "Whether the server that answers treats the key exactly as it is stored (secret, replaced secret and its end, modules). false after a create, an enable or a change to a waiting key: it is saved and not accepted yet, because the key or the supplier access rules could not be read; the server tries again every 30 s. Also false while this server has not read a change another server made: up to 30 s, longer while it cannot read the database."
           }
         }
       },

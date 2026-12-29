@@ -1,8 +1,11 @@
 //! The accounts of the portal: our own staff, and the developers of our partners.
 
-use abeds_auth::accounts::Accounts;
+use std::sync::Arc;
+
+use abeds_auth::accounts::{AccountChange, Accounts};
 use abeds_auth::internal::Operator;
 use abeds_db::portal_users::Account;
+use abeds_db::to_the_end;
 use axum::Extension;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -36,8 +39,10 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<Response> {
     let user_id = id("user_id", &user)?;
-    let user = accounts.update(&operator, user_id, &read(&request)?).await?;
-    ok(&user)
+    let change: AccountChange = read(&request)?;
+    let accounts: Arc<Accounts> = accounts.into();
+    let work = async move { accounts.update(&operator, user_id, &change).await };
+    ok(&to_the_end(work).await??)
 }
 
 pub async fn destroy(
@@ -45,6 +50,8 @@ pub async fn destroy(
     Extension(operator): Extension<Operator>,
     Params(user): Params<String>,
 ) -> laravel::Result<Response> {
-    accounts.delete(&operator, id("user_id", &user)?).await?;
+    let user_id = id("user_id", &user)?;
+    let accounts: Arc<Accounts> = accounts.into();
+    to_the_end(async move { accounts.delete(&operator, user_id).await }).await??;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

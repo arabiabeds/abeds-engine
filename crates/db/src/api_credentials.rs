@@ -22,8 +22,8 @@ pub struct ApiCredential {
     /// What the key may call. `None` is everything.
     #[db(json)]
     pub modules: Option<Vec<String>>,
-    /// Whether it belongs to an account of the portal.
-    pub is_developer: bool,
+    /// The account of the portal it belongs to. `None` for a partner's key.
+    pub portal_user_id: Option<i64>,
     pub secret_ciphertext: Vec<u8>,
     pub secret_nonce: Vec<u8>,
     /// The secret before the last change, which works until `previous_secret_until`. All three are there or none.
@@ -37,7 +37,7 @@ pub struct ApiCredential {
 pub async fn active() -> Result<Vec<ApiCredential>> {
     db::query!(
         "SELECT c.organization_id, c.name, c.api_key, c.mode, to_jsonb(c.modules) AS modules,
-             c.portal_user_id IS NOT NULL AS is_developer, c.secret_ciphertext, c.secret_nonce,
+             c.portal_user_id, c.secret_ciphertext, c.secret_nonce,
              c.previous_secret_ciphertext, c.previous_secret_nonce, c.previous_secret_until
          FROM own_portal.api_credentials c
          LEFT JOIN own_portal.portal_users u ON u.id = c.portal_user_id

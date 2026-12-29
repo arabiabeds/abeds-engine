@@ -1,9 +1,12 @@
 //! The keys of the partner API.
 
+use std::sync::Arc;
+
 use abeds_auth::Secret;
 use abeds_auth::client::Module;
 use abeds_auth::internal::Operator;
-use abeds_retail::{KeyView, RetailService};
+use abeds_db::to_the_end;
+use abeds_retail::{KeyForm, KeyView, NewKeyForm, RetailService};
 use axum::Extension;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -43,8 +46,10 @@ pub async fn store(
     Extension(operator): Extension<Operator>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let made = service.desk(&operator).create_partner_key(&read(&request)?).await?;
-    with_secret(StatusCode::CREATED, made)
+    let form: NewKeyForm = read(&request)?;
+    let service: Arc<RetailService> = service.into();
+    let work = async move { service.desk(&operator).create_partner_key(&form).await };
+    with_secret(StatusCode::CREATED, to_the_end(work).await??)
 }
 
 pub async fn update(
@@ -53,8 +58,10 @@ pub async fn update(
     Params(api_key): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let form = read(&request)?;
-    ok(&service.desk(&operator).update_partner_key(&api_key, &form).await?)
+    let form: KeyForm = read(&request)?;
+    let service: Arc<RetailService> = service.into();
+    let work = async move { service.desk(&operator).update_partner_key(&api_key, &form).await };
+    ok(&to_the_end(work).await??)
 }
 
 pub(super) fn with_secret(status: StatusCode, (partner_key, secret): (KeyView, Secret)) -> laravel::Result<Response> {

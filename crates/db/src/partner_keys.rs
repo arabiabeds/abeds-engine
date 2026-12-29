@@ -14,9 +14,10 @@ use laravel::db::{self, Transaction};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::api_credentials::ApiCredential;
 use crate::text_array::TextArray;
 
-/// A key as an operator reads it, without its secret.
+/// A key as an operator reads it. What is sealed in it is for this server only, and no answer has it.
 #[derive(Clone, Debug, Serialize, db::FromRow)]
 pub struct PartnerKey {
     pub api_key: String,
@@ -36,6 +37,40 @@ pub struct PartnerKey {
     pub secret_rotated_at: Option<Timestamp>,
     /// How long the secret before this one still works, when it does.
     pub previous_secret_until: Option<Timestamp>,
+    #[serde(skip)]
+    organization_id: i64,
+    #[serde(skip)]
+    secret_ciphertext: Vec<u8>,
+    #[serde(skip)]
+    secret_nonce: Vec<u8>,
+    #[serde(skip)]
+    previous_secret_ciphertext: Option<Vec<u8>>,
+    #[serde(skip)]
+    previous_secret_nonce: Option<Vec<u8>>,
+    /// As it is stored, also when that time is over.
+    #[serde(skip)]
+    previous_secret_end: Option<Timestamp>,
+}
+
+impl PartnerKey {
+    /// The key as [`active`](crate::api_credentials::active) reads the same row. `None` for a disabled one, which it does
+    /// not read.
+    #[must_use]
+    pub fn credential(&self) -> Option<ApiCredential> {
+        (self.status == "active").then(|| ApiCredential {
+            organization_id: self.organization_id,
+            name: self.name.clone(),
+            api_key: self.api_key.clone(),
+            mode: self.mode.clone(),
+            modules: Some(self.modules.clone()).filter(|modules| !modules.is_empty()),
+            portal_user_id: None,
+            secret_ciphertext: self.secret_ciphertext.clone(),
+            secret_nonce: self.secret_nonce.clone(),
+            previous_secret_ciphertext: self.previous_secret_ciphertext.clone(),
+            previous_secret_nonce: self.previous_secret_nonce.clone(),
+            previous_secret_until: self.previous_secret_end,
+        })
+    }
 }
 
 /// What was done to a key, and by whom.
@@ -101,7 +136,9 @@ macro_rules! select_keys {
                  coalesce(to_jsonb(c.modules), '[]') AS modules, k.id AS client_id, coalesce(k.name, '') AS client_name,
                  coalesce(c.created_by, '') AS created_by, c.created_at, coalesce(c.updated_by, '') AS updated_by,
                  c.updated_at, c.secret_rotated_at,
-                 CASE WHEN c.previous_secret_until > now() THEN c.previous_secret_until END AS previous_secret_until
+                 CASE WHEN c.previous_secret_until > now() THEN c.previous_secret_until END AS previous_secret_until,
+                 c.organization_id, c.secret_ciphertext, c.secret_nonce, c.previous_secret_ciphertext,
+                 c.previous_secret_nonce, c.previous_secret_until AS previous_secret_end
              FROM own_portal.api_credentials c
              LEFT JOIN LATERAL (
                  SELECT k.id, k.name FROM own_portal.clients k

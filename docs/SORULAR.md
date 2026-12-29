@@ -136,7 +136,7 @@ Push'tan sonra GitHub'daki kontroller kendiliğinden çalışır ve hesabın der
 
 ### S54. Partnerlerin yeni giriş yöntemi ve anahtarların taşınması
 
-Go'ya 28 Aralık'ta yeni bir giriş yöntemi yazıldı (`feat/partner-oauth-token` dalı, henüz birleşmedi). Partner, anahtarı ve gizli anahtarıyla bir saatlik bir erişim anahtarı alıyor ve isteklerini onunla gönderiyor. Eski imza yöntemi de çalışmaya devam ediyor. Aynı dal, partner anahtarlarını ayardan (`API_CLIENTS`) veritabanına taşıyor; operatör onları portaldan yönetiyor. İkisi de burada var.
+Go'ya 28 Aralık'ta yeni bir giriş yöntemi yazıldı (`feat/partner-oauth-token` dalı, henüz birleşmedi). Partner, anahtarı ve gizli anahtarıyla bir saatlik bir erişim anahtarı alıyor ve isteklerini onunla gönderiyor. Eski imza yöntemi de çalışmaya devam ediyor. Aynı dal, partner anahtarlarını ayardan (`API_CLIENTS`) veritabanına taşıyor; operatör onları portaldan yönetiyor. İkisi de burada var; dala 29 Aralık'ta gelen düzeltmeler de (kapatılan anahtarın, veritabanı o an okunamasa bile hemen geçersiz olması gibi).
 
 Karar isteyen iki nokta:
 

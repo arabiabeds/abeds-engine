@@ -2,13 +2,17 @@
 //!
 //! Portal and retail are built from one `SESSION_SECRET`; retail derives its own key from it.
 
+use std::sync::Arc;
+
 use abeds_auth::access_token::Signer;
 use abeds_auth::accounts::Accounts;
-use abeds_auth::client::Clients;
+use abeds_auth::client::{Clients, SupplierRules};
 use abeds_auth::portal::{self, Portal, UserRecord};
 use abeds_auth::retail::Retail;
 use abeds_auth::session::SessionKey;
 use abeds_foundation::seal::Sealer;
+use abeds_search::SearchService;
+use async_trait::async_trait;
 use jiff::SignedDuration;
 use laravel::config::Section;
 use laravel::container::singleton;
@@ -43,14 +47,30 @@ async fn retail(key: Inject<SessionKey>) -> laravel::Result<Retail> {
     Ok(Retail::new(&key, serves_https()))
 }
 
+/// The supplier rules, which the search has.
+struct SearchRules(Arc<SearchService>);
+
+#[async_trait]
+impl SupplierRules for SearchRules {
+    async fn reload(&self) -> laravel::Result<()> {
+        self.0.reload_access().await
+    }
+
+    fn are_loaded(&self) -> bool {
+        self.0.setup().access.is_some()
+    }
+}
+
 /// The partner keys. There are none before the first [`reload_partner_keys`].
 #[singleton]
 async fn clients(
     config: Section<SignIn>,
     api: Section<PartnerApi>,
     sealer: Inject<Sealer>,
+    search: Inject<SearchService>,
 ) -> laravel::Result<Clients> {
-    let mut clients = Clients::stored(Sealer::clone(&sealer));
+    let clients = Clients::stored(Sealer::clone(&sealer));
+    let mut clients = clients.under(Arc::new(SearchRules(search.into())));
     if let Some(signer) = token_signer(&config)? {
         clients = clients.with_tokens(signer);
     }

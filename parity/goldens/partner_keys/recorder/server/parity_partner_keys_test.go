@@ -24,6 +24,11 @@ func TestParityPartnerKeys(t *testing.T) {
 	d.exec(d.script("../partner_keys/setup.sql"))
 	d.rows = d.script("../partner_keys/rows.sql")
 	d.before = d.read()
+	// As serve does it, so that a key counts once it is stored. Nothing reads them again by itself here.
+	d.server.partnerKeysLive.Store(true)
+	if err := d.server.reloadPartnerKeys(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	c := &chance{t: t, r: rand.New(rand.NewSource(401)), oneIn: 14}
 	r, pick, some := c.r, c.pick, c.some
