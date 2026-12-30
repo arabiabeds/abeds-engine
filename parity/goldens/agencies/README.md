@@ -19,7 +19,7 @@ requests before it have shut out. `reloads` says how often the supplier rules we
 
 The test does not compare what differs from run to run (moments, password hashes, the signature of a session), nor
 what a library says about a damaged document. A PNG is compared by its pixels. It knows five requests that we answer
-and Go does not, such as a page before the first one of a list, or a slash too many at the end of an address.
+and Go does not, see [`DIFFERENCES-FROM-GO.md`](../../../docs/DIFFERENCES-FROM-GO.md).
 
 Where the site is served, how password guessing is slowed down and the rules that protect an agency from itself are in
 `tests/retail.rs`. Changes at the same moment are in `tests/retail_alone.rs`.
