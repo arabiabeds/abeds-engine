@@ -18,6 +18,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `resources/web/` — The Go service's pages, served as they are. Changed only by `parity/web.sh`, never by hand.
 - `parity/` — Recordings of the Go service and what compares them, see `parity/README.md`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
+- `docs/` — Where things are (`CODEMAP.md`), testing, enforced rules, differences from Go, shipping.
 
 ## Commands
 

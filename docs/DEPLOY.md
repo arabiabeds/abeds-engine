@@ -3,10 +3,8 @@
 One image (`Dockerfile`) holds the server and every console command. `docker-compose.yml` runs it on Dokploy, beside the
 Go service and against the same database. **Nothing is deployed yet**, and two things have to be there first:
 
-- a backup of `own_portal` that somebody has restored once (S3),
-- the service that talks to the suppliers (S14). Without it nothing can be searched or booked here.
-
-The numbers with an S are questions in [`SORULAR.md`](SORULAR.md).
+- a backup of `own_portal` that somebody has restored once,
+- the service that talks to the suppliers. Without it nothing can be searched or booked here.
 
 ## The image
 
@@ -14,8 +12,8 @@ The program is compiled in `rust:1.100-slim-trixie` and goes into `debian:trixie
 migrations and the proto files are inside the program. `public/` and the React files stay out, because no page uses them.
 
 - It runs as user 10001, listens at 8080 (pages and REST) and 9090 (gRPC), and writes only below `/app/storage`.
-- Compiling took 5 minutes, 3.5 GB of memory and 4 GB of disk on eight cores, and a minute and a half after a change. The
-  open question is where to do it (S51).
+- Compiling took 5 minutes, 3.5 GB of memory and 4 GB of disk on eight cores, and a minute and a half after a change.
+  Where that is done is not decided yet: on GitHub, or on the server.
 - An empty database needs `psql` for the first `migrate`, and the image has none. The live database never is empty.
 
 ## Beside the Go service
@@ -45,7 +43,7 @@ Everything goes into the Environment tab. `.env.example` explains each variable.
 | `API_CLIENTS`, `PORTAL_USERS`, `ENABLED_MODULES` | A partner gets another answer after the move |
 | `MAILGUN_*`, `MAIL_FROM`, `CHANGE_REQUEST_EMAIL`, `PRICE_DISPUTE_EMAIL` | E-mails stay in the log |
 | `IMAGE_CDN_MODE`, `IMAGE_CDN_BASE_URL`, `PUBLIC_BASE_URL`, `IMAGE_CDN_SIGNING_KEY` | Links to photos that a partner got from the other service do not open |
-| `PAYMENT_GATEWAY` and the keys of the provider | Agencies cannot pay by card. **Not to be switched on before S52 is done**, in either service |
+| `PAYMENT_GATEWAY` and the keys of the provider | Agencies cannot pay by card. **Not to be switched on in either service yet:** an agency that shares its limit with an API client could go above it |
 | `SF_*` | Disputes and tickets never reach our staff |
 
 **Its own:**
@@ -57,14 +55,14 @@ Everything goes into the Environment tab. `.env.example` explains each variable.
 | `RETAIL_HOST`, `SESSION_LOG_HOST` | The hosts of the retail site and of the session log |
 | `PARTNER_HOST` | The host of the portal again, for the gRPC router in the compose file |
 | `DATABASE_URL` | A database role of its own that does not own the tables. Behind PgBouncer see [`crates/db`](../crates/db/README.md#connecting) |
-| `PARTNER_REQUESTS_PER_MINUTE` | Not set: a partner may send any number, as in the Go service. Later a few times of what the busiest one sends (S53) |
+| `PARTNER_REQUESTS_PER_MINUTE` | Not set: a partner may send any number, as in the Go service. Later a few times of what the busiest one sends |
 | `RUN_RERUN_IMAGE` | This image, for the command that the portal shows for starting a job again |
-| `QUEUE_CONNECTION` | `sync`: e-mails leave from this process and are lost when it dies. `database` once the live schema has the two tables of the queue and a second container of the image runs `queue:work` (S35) |
+| `QUEUE_CONNECTION` | `sync`: e-mails leave from this process and are lost when it dies. `database` once the live schema has the two tables of the queue and a second container of the image runs `queue:work` |
 
 **Not read here:** `IMAGE_CDN_TRUSTED_PROXIES` of the Go service. The address of a caller is what Traefik and Cloudflare
 say, whatever the caller claims, and Cloudflare's networks are in `src/http/caller.rs`. Whoever knows the address of the
 server itself can still come past our zone at Cloudflare: Authenticated Origin Pulls, with a certificate of our own,
-close that way in Traefik (S31).
+close that way in Traefik.
 
 ## What only one of them may do
 
@@ -75,7 +73,7 @@ at the same time: first `off` there, then `on` here.
 | --- | --- | --- |
 | Sending booking events to the clients' own servers | `PARTNER_WEBHOOK_DELIVERY` | `PARTNER_WEBHOOK_DELIVERY`, **on** when it is not set |
 | Following up open and failed creates and waiting changes, and telling our staff in Salesforce | `BOOKING_RECONCILE` | `BOOKING_RECONCILE`, **on** when it is not set |
-| The same for the bookings and card payments of agencies | `BOOKING_RECONCILE` too | runs as long as it has a `RETAIL_HOST`, and needs a switch of its own first ([roadmap](YOL-HARITASI.md), section 8, item 5) |
+| The same for the bookings and card payments of agencies | `BOOKING_RECONCILE` too | runs as long as it has a `RETAIL_HOST`, and needs a switch of its own first: without that host, an operator's cancellation no longer reaches the ledger of the agency |
 | Bringing disputes and tickets to Salesforce, and the answers back | `RETAIL_CASES` | runs as long as it has a `RETAIL_HOST` and `SF_*` |
 
 All of them are `off` here unless they are switched on. Exchange rates and the counts of the mapping are refreshed by
