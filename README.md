@@ -5,9 +5,8 @@ supplier content, matching, search, booking, the partner API, the partners porta
 product.
 
 **Status: search, bookings, the partner API, the retail site, the portal and the matching jobs are written and answer
-like the Go service in every recorded comparison.** Nothing here serves customers yet. What is left and
-the open decisions are in [`docs/YOL-HARITASI.md`](docs/YOL-HARITASI.md) and [`docs/SORULAR.md`](docs/SORULAR.md)
-(Turkish).
+like the Go service in every recorded comparison.** Nothing here serves customers yet. What has to be there first is in
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Layout
 
@@ -15,7 +14,7 @@ the open decisions are in [`docs/YOL-HARITASI.md`](docs/YOL-HARITASI.md) and [`d
 | --- | --- |
 | [`crates/`](crates/) | The engine by domain: search, booking, matching, agencies, the partner API, the database |
 | [`parity/`](parity/) | Proof that this engine answers like the Go one |
-| `docs/` | Roadmap, every question with its options and my choice, what is wrong in the Go service ([`GO-FINDINGS.md`](docs/GO-FINDINGS.md)), and how to ship this one ([`DEPLOY.md`](docs/DEPLOY.md)) |
+| [`docs/`](docs/) | How to ship this service beside the Go one, and how customers move ([`DEPLOY.md`](docs/DEPLOY.md)) |
 | `src/`, `tests/` | The Laravel application: the portal, the retail site, the commands and what runs in the background. It serves the partner API too |
 | [`resources/web/`](resources/web/) | The pages, taken from the Go service as they are |
 | [`crates/db/database/migrations/`](crates/db/) | The migrations. `make:migration` writes to `database/migrations`: move the file here |
