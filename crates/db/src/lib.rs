@@ -54,6 +54,7 @@ pub mod operator_actions;
 pub mod organizations;
 mod outline_parts;
 pub mod partner_events;
+pub mod partner_keys;
 mod password_hash;
 mod pattern;
 pub mod photo_hashes;

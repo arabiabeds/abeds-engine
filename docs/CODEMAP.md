@@ -20,7 +20,7 @@ Paths below `crates/` are written without `src/`: `booking/cancel/whole.rs` is `
 | Hosts and sites | `src/config/sites.rs` | which host has the portal, the retail site, the session log |
 | The door to the partner API | `src/http/middleware/partner_api.rs` | in front of all other middleware |
 | gRPC server | `crates/partner-api/src/server.rs`, started in `src/services/partner_api.rs` | its own port, `GRPC_PORT` |
-| Commands | `src/console/` | `database.rs`, `session_log.rs`, `matching/`, `evidence/` |
+| Commands | `src/console/` | `partner_keys.rs`, `database.rs`, `session_log.rs`, `matching/`, `evidence/` |
 | The application of the tests | `src/testing.rs` | takes every key of an outside service away |
 
 ### Work in the background
@@ -52,6 +52,7 @@ What an answer says is worked out in the file beside the two folders, once for b
 | Messages | `partner-api/rest/messaging.rs` | `partner-api/grpc/messaging.rs` | `partner-api/messaging.rs` |
 | Webhooks | `partner-api/rest/webhooks.rs` | `partner-api/grpc/webhooks.rs` | `partner-api/webhooks.rs` |
 | Content, geography | `partner-api/rest/content.rs`, `geography.rs` | `partner-api/grpc/content.rs`, `geography.rs` | `partner-api/content.rs`, `geography.rs` |
+| Access tokens | `partner-api/rest/oauth.rs` | none | `auth/access_token.rs` |
 | Health, exchange rates, counters | `partner-api/rest/meta.rs` | none | |
 
 | What surrounds a request | Where |
@@ -72,6 +73,7 @@ Handlers: `src/http/handlers/operator/`, one file for each resource.
 | --- | --- | --- | --- |
 | Signing in | `/portal/login`, `/portal/me` | `session.rs`, `me.rs` | `auth/portal.rs` |
 | Accounts, tokens | `/internal/v1/portal-users`, `/tokens` | `portal_users.rs`, `portal_user_password.rs`, `tokens.rs` | `auth/accounts.rs`, `auth/internal.rs` |
+| Partner keys | `/internal/v1/partner-keys` | `partner_keys.rs`, `partner_key_secret.rs`, `partner_key_activity.rs`, `partner_key_events.rs` | `retail/partner_keys.rs`, `auth/client/turn.rs` |
 | Clients, credit, link to an agency | `/internal/v1/clients` | `clients.rs`, `client_payments.rs`, `client_link*.rs` | `retail/clients.rs`, `retail/client_link.rs` |
 | Who may be sold which supplier | `…/supplier-access` | `supplier_access.rs`, `supplier_access_history.rs` | `registry/access.rs` |
 | Suppliers, profiles, credentials, accounts | `/internal/v1/suppliers`, `/supplier-accounts` | `suppliers.rs`, `supplier_*.rs` | `registry/` |
@@ -183,7 +185,7 @@ Routes: `src/routes/retail.rs`. Handlers: `src/http/handlers/retail/`. In common
 | JSON like Go's | `foundation/json.rs`, `foundation/decode.rs` |
 | Sealing | `foundation/seal.rs` |
 | Things kept in memory for their owner | `foundation/shelf.rs` |
-| Partner keys that work here | `auth/client.rs` |
+| Partner keys that work here | `auth/client.rs`, `auth/client/turn.rs` |
 | Slowing down guesses | `auth/throttle.rs` |
 | Where a request comes from | `src/http/caller.rs` |
 | Session log | `sessionlog/recorder.rs`, `sessionlog/redact.rs`, `src/http/sessions.rs`, `src/http/retail_session.rs` |
@@ -197,7 +199,7 @@ A table has a file of its name in `crates/db/src`, whose first line names it. Th
 | `bookings`, `booking_lines` | `bookings.rs`, `creates.rs`, `cancellations.rs`, `follow_ups.rs`, `booking_lines.rs` |
 | `live_offer_holds`, `commerce_attempts` | `holds.rs`, `attempts.rs` |
 | `clients`, `client_payments` | `clients.rs`, `credit.rs` |
-| `api_credentials` | `api_credentials.rs` |
+| `api_credentials` | `api_credentials.rs` (what signs in), `partner_keys.rs` (what operators do) |
 | `suppliers` and their profiles, accounts, access, terms | `suppliers.rs`, `supplier_profiles.rs`, `supplier_accounts.rs`, `supplier_access.rs`, `supplier_terms.rs` |
 | `properties`, `rooms`, `regions` | `properties.rs`, `rooms.rs`, `regions.rs`, `destinations.rs` |
 | Pairs that wait for a decision | `mapping_proposals.rs`, `hotel_proposals.rs`, `room_proposals.rs`, `destination_proposals.rs` |
@@ -233,7 +235,7 @@ The schema as a whole is `crates/db/database/schema/postgres-schema.sql`.
 | Partner API: search | `partner-api/tests/search.rs`, `search_grpc.rs` | the same files |
 | Partner API: booking | `partner-api/tests/quote.rs`, `create.rs`, `cancel.rs`, `change.rs`, `follow_up.rs` | `partner-api/tests/*_alone.rs` |
 | Partner API: the wire | `partner-api/tests/v1_*.rs`, `http_behaviour.rs`, `query.rs` | `partner-api/tests/deployment.rs` |
-| Signing in, partner keys | `auth/tests/goldens.rs` | `auth/tests/database.rs`, `tests/startup.rs` |
+| Signing in, partner keys | `auth/tests/goldens.rs`, `tests/partner_sign_in.rs`, `tests/partner_keys.rs` | `auth/tests/database.rs`, `tests/partner_keys_in_force.rs` |
 | Portal | `tests/operator.rs`, `administration.rs`, `back_office.rs`, `geography.rs`, `act_as.rs` | the same files, and `tests/pages.rs` |
 | Retail | `tests/retail_*.rs` | `tests/retail.rs`, `retail_alone.rs`, `retail_bookings_alone.rs`, `retail_payments.rs`, `retail_settling.rs` |
 | Search, from the inside | `search/tests/` | `tests/search_setup.rs` |

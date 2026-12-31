@@ -98,7 +98,8 @@ impl Accounts {
         portal_users::account(id).await?.ok_or_else(no_such_account)
     }
 
-    /// Changes the role, the organization or the status. The keys of a disabled developer stop working with it.
+    /// Changes the role, the organization or the status. The keys of a disabled developer stop working with it, which a
+    /// request that is dropped in the middle must not prevent: let it run [to the end](abeds_db::to_the_end).
     pub async fn update(&self, operator: &Operator, id: i64, change: &AccountChange) -> Result<Account> {
         let new_role = change.role.as_deref().map(|name| role(name, operator)).transpose()?;
         let is_owner = operator.is_platform_owner();
@@ -114,7 +115,7 @@ impl Accounts {
             return Err(invalid("status", "status must be active or disabled"));
         }
 
-        db::transaction(async |tx| {
+        let is_active = db::transaction(async |tx| {
             let active = portal_users::lock_active(tx).await?;
             let mut standing = reach(tx, operator, id).await?;
             if let Some(role) = new_role {
@@ -136,10 +137,15 @@ impl Accounts {
                 return Err(last_account("disabling"));
             }
             let updated = portal_users::update(tx, id, &standing, &operator.name).await;
-            updated.map_err(no_organization)
+            updated.map_err(no_organization)?;
+            Ok(standing.status == ACTIVE)
         })
         .await?;
-        self.reload_keys().await;
+        if is_active {
+            self.clients.turn().await.confirm().await;
+        } else {
+            self.end_keys(id).await;
+        }
         portal_users::account(id).await?.ok_or_else(no_such_account)
     }
 
@@ -154,7 +160,7 @@ impl Accounts {
         portal_users::account(id).await?.ok_or_else(no_such_account)
     }
 
-    /// Deletes the account, and with it its keys.
+    /// Deletes the account, and with it its keys. Let it run to the end as well.
     pub async fn delete(&self, operator: &Operator, id: i64) -> Result<()> {
         db::transaction(async |tx| {
             let active = portal_users::lock_active(tx).await?;
@@ -165,7 +171,7 @@ impl Accounts {
             portal_users::delete(tx, id).await
         })
         .await?;
-        self.reload_keys().await;
+        self.end_keys(id).await;
         Ok(())
     }
 
@@ -176,7 +182,7 @@ impl Accounts {
         if let (true, Some(organization_id)) = (user.is_developer(), account.organization_id) {
             let name = &user.username;
             if developer_keys::issue_test_key(&self.sealer, account.id, organization_id, name, name).await? {
-                self.reload_keys().await;
+                self.clients.turn().await.confirm().await;
             }
         }
         developer_keys::of_account(&self.sealer, account.id).await
@@ -189,15 +195,14 @@ impl Accounts {
         if let Err(error) = issued {
             tracing::error!(%error, id, "a new developer got no test key");
         }
-        self.reload_keys().await;
+        self.clients.turn().await.confirm().await;
     }
 
-    /// Lets a change count at once here. The tick reads the keys again anyway, so a failure is no reason to say that the
-    /// change was not saved.
-    async fn reload_keys(&self) {
-        if let Err(error) = self.clients.reload_issued(&self.sealer).await {
-            tracing::error!(%error, "the partner keys could not be read again after a change of accounts");
-        }
+    /// Refuses the keys of an account that is disabled or gone, also when they cannot be read again now.
+    async fn end_keys(&self, id: i64) {
+        let mut turn = self.clients.turn().await;
+        turn.remove_developer(id);
+        turn.confirm().await;
     }
 }
 

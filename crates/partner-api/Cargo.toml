@@ -15,12 +15,16 @@ abeds-search = { path = "../search" }
 abeds-sessionlog = { path = "../sessionlog" }
 abeds-webhooks = { path = "../webhooks" }
 axum = "0.8"
+base64 = "0.23"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body-util = "0.1"
 jiff = "1"
 prost = "0.14"
+rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic = { version = "0.14", features = ["gzip"] }
@@ -41,6 +45,5 @@ hex = "0.4"
 laravel-rust = { version = "0.5", default-features = false, features = ["database-postgres", "database-sqlite"] }
 prost-types = "0.14"
 regex = "1"
-sha2 = "0.11"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util"] }

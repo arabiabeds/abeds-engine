@@ -15,8 +15,7 @@ use std::io::{BufRead as _, BufReader};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use abeds_auth::Secret;
-use abeds_auth::client::{Client, Clients, Mode, Modules};
+use abeds_auth::client::{Client, Clients, Mode};
 use abeds_auth::retail::{Retail, RetailPrincipal};
 use abeds_booking::BookingService;
 use abeds_foundation::json::{self, Any};
@@ -128,14 +127,7 @@ fn clients() -> Clients {
         ("key-some", Mode::Live),
         ("key-test", Mode::Test),
     ];
-    Clients::new(keys.map(|(key, mode)| Client {
-        key: key.to_owned(),
-        secret: Secret::new(format!("secret of {key}")),
-        mode,
-        name: String::new(),
-        modules: Modules::default(),
-        organization_id: 1,
-    }))
+    Clients::new(keys.map(|(key, mode)| Client::new(key, format!("secret of {key}"), mode)))
 }
 
 /// A request of a user who is signed in.

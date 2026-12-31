@@ -57,12 +57,14 @@ impl Registry {
         }
     }
 
-    /// Lets a change count for searches at once. The tick does it anyway, so a failure is no reason to tell somebody that
-    /// their change was not saved.
-    async fn reload_access(&self) {
-        if let Err(error) = self.search.reload_access().await {
+    /// Lets a change count for searches at once, and answers whether it does. The tick tries again, so a failure is no
+    /// reason to tell somebody that their change was not saved.
+    async fn reload_access(&self) -> bool {
+        let reloaded = self.search.reload_access().await;
+        if let Err(error) = &reloaded {
             tracing::error!(%error, "what tenants may be served could not be read again after a change");
         }
+        reloaded.is_ok()
     }
 }
 

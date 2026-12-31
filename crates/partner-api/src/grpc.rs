@@ -56,10 +56,23 @@ impl Gate {
 
 impl Interceptor for Gate {
     fn call(&mut self, mut request: Request<()>) -> Result<Request<()>, Status> {
-        let signature = text(request.metadata(), "authorization");
-        let client = partner::authenticate_grpc(&self.clients, signature, Timestamp::now()).map_err(|refusal| {
+        let Some(credential) = request.metadata().get("authorization") else {
+            return Err(Status::unauthenticated(
+                "missing authorization metadata: expected \"ABEDS apikey=…,signature=…,timestamp=…\"",
+            ));
+        };
+        let credential = credential.to_str().unwrap_or_default();
+        let client = partner::authenticate_grpc(&self.clients, credential, Timestamp::now()).map_err(|refusal| {
             tracing::warn!(reason = refusal.message, "a gRPC call was refused");
-            status(refusal)
+            // It may be a good key that this server has not loaded. As a wrong one the partner would look for the mistake
+            // on their side.
+            if self.clients.has_partner() {
+                status(refusal)
+            } else {
+                Status::unavailable(
+                    "the Partner API is not available on this server right now: no partner key is loaded; try again later",
+                )
+            }
         })?;
         let caller = Principal::Partner(client);
         if let Some(module) = self.module

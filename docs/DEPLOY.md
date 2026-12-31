@@ -6,6 +6,9 @@ Go service and against the same database. **Nothing is deployed yet**, and two t
 - a backup of `own_portal` that somebody has restored once,
 - the service that talks to the suppliers. Without it nothing can be searched or booked here.
 
+The Go service has to be at migration `0103` as well. This one reads the partner keys from the columns it adds, and never
+changes the schema itself.
+
 ## The image
 
 The program is compiled in `rust:1.100-slim-trixie` and goes into `debian:trixie-slim` together with `resources/`. The
@@ -38,9 +41,10 @@ Everything goes into the Environment tab. `.env.example` explains each variable.
 
 | Variable | What happens otherwise |
 | --- | --- |
-| `SUPPLIER_CREDENTIALS_KEY` | Stored supplier credentials, issued partner keys and open offers cannot be read |
+| `SUPPLIER_CREDENTIALS_KEY` | Stored supplier credentials, partner keys and open offers cannot be read |
+| `PARTNER_TOKEN_SIGNING_KEY`, `PARTNER_OAUTH`, `PARTNER_TOKEN_TTL` | An access token that a partner got from the other service is refused |
 | `SESSION_SECRET` | Everybody has to sign in again when a host moves |
-| `API_CLIENTS`, `PORTAL_USERS`, `ENABLED_MODULES` | A partner gets another answer after the move |
+| `PORTAL_USERS`, `ENABLED_MODULES` | A partner gets another answer after the move |
 | `MAILGUN_*`, `MAIL_FROM`, `CHANGE_REQUEST_EMAIL`, `PRICE_DISPUTE_EMAIL` | E-mails stay in the log |
 | `IMAGE_CDN_MODE`, `IMAGE_CDN_BASE_URL`, `PUBLIC_BASE_URL`, `IMAGE_CDN_SIGNING_KEY` | Links to photos that a partner got from the other service do not open |
 | `PAYMENT_GATEWAY` and the keys of the provider | Agencies cannot pay by card. **Not to be switched on in either service yet:** an agency that shares its limit with an API client could go above it |
@@ -58,6 +62,17 @@ Everything goes into the Environment tab. `.env.example` explains each variable.
 | `PARTNER_REQUESTS_PER_MINUTE` | Not set: a partner may send any number, as in the Go service. Later a few times of what the busiest one sends |
 | `RUN_RERUN_IMAGE` | This image, for the command that the portal shows for starting a job again |
 | `QUEUE_CONNECTION` | `sync`: e-mails leave from this process and are lost when it dies. `database` once the live schema has the two tables of the queue and a second container of the image runs `queue:work` |
+
+**Partner keys** are rows of `own_portal.api_credentials`, and both services read them there. Moving them out of
+`API_CLIENTS` is done once, with the Go service: see section 11 of its `docs/DEPLOY-DOKPLOY.md`. `partner-keys:import`
+does the same from here, and `--dry-run` shows what it would copy. From then on the table is the only copy of the
+partners' secrets, so the backup comes first. While `API_CLIENTS` is still set, the start names in the log the keys
+that the table lacks.
+
+A key that is disabled, or a secret that is replaced at once, ends right away in the service whose portal was used. **The
+other service still takes it until it reads the table again:** up to 10 seconds here and 30 in the Go service, longer
+while it cannot reach the database. After a leak, look at the key in the portal of both: "Not in force yet" beside it
+says that the service is still behind.
 
 **Not read here:** `IMAGE_CDN_TRUSTED_PROXIES` of the Go service. The address of a caller is what Traefik and Cloudflare
 say, whatever the caller claims, and Cloudflare's networks are in `src/http/caller.rs`. Whoever knows the address of the
@@ -107,7 +122,7 @@ docker logs CONTAINER 2>&1 | grep -E "WARN|ERROR" # what could not be loaded at 
 
 `/metrics` answers an operator who is signed in, or an internal token.
 
-A wrong setting stops the server at its start and is named in the log, such as a partner of an unknown organization, a
+A wrong setting stops the server at its start and is named in the log, such as a signing key that is too short, a
 switch that is neither `on` nor `off`, or a missing `SUPPLIER_CREDENTIALS_KEY`. While the server stops, it finishes what is
 in progress for up to 20 seconds.
 

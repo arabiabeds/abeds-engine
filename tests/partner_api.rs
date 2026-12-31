@@ -33,7 +33,6 @@ fn with_images_from_nowhere() -> Application {
 
 fn configure() -> ApplicationBuilder {
     app::testing::configure().with_envs([
-        ("API_CLIENTS", "live-key:live-secret:live:Partner::abeds"),
         ("SESSION_SECRET", "synthetic-session-secret"),
         ("SUPPLIER_CREDENTIALS_KEY", SHARED_KEY),
         ("GRPC_PORT", "0"),
@@ -45,10 +44,14 @@ fn with_a_misspelt_module() -> Application {
 }
 
 fn with_a_limit() -> Application {
-    let clients = "live-key:live-secret:live:Partner::abeds;other-key:other-secret:live:Other::abeds";
-    configure()
-        .with_envs([("API_CLIENTS", clients), ("PARTNER_REQUESTS_PER_MINUTE", "2")])
-        .create()
+    configure().with_env("PARTNER_REQUESTS_PER_MINUTE", "2").create()
+}
+
+/// Starts with two partners.
+async fn prepare() -> laravel::Result<()> {
+    let keys = "live-key:live-secret:live:Partner::abeds;other-key:other-secret:live:Other::abeds";
+    app::testing::store_partner_keys(keys).await?;
+    app::prepare().await
 }
 
 fn without_grpc() -> Application {
@@ -58,7 +61,7 @@ fn without_grpc() -> Application {
 /// Both searches look the place up in the database, which only works inside the application.
 #[laravel::test(app = with_a_free_port)]
 async fn a_partner_is_answered_either_way(app: Application) -> laravel::Result<()> {
-    app::prepare().await?;
+    prepare().await?;
     let grpc = listen(app.clone()).await?.unwrap();
     let serving = tokio::spawn(grpc.serving);
 
@@ -89,7 +92,7 @@ async fn a_partner_is_answered_either_way(app: Application) -> laravel::Result<(
 /// REST and gRPC count together, and each key for itself.
 #[laravel::test(app = with_a_limit)]
 async fn a_key_has_so_many_requests_a_minute(app: Application) -> laravel::Result<()> {
-    app::prepare().await?;
+    prepare().await?;
     app.freeze_time();
     let grpc = listen(app.clone()).await?.unwrap();
     tokio::spawn(grpc.serving);
@@ -132,7 +135,7 @@ async fn grpc_can_be_switched_off(app: Application) -> laravel::Result<()> {
 /// The key of the links follows from the shared one, so the Go service can open them.
 #[laravel::test(app = with_our_images)]
 async fn a_partner_gets_images_by_our_address(app: Application) -> laravel::Result<()> {
-    app::prepare().await?;
+    prepare().await?;
     db::query!(
         r#"INSERT INTO own_portal.properties (property_id, name, raw_payload)
            VALUES ('pictured', 'Pictured', '{{"images": [{{"links": {{"1000px": {{"href": "https://x.example/a.jpg"}}}}}}]}}')"#

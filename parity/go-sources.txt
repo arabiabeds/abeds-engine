@@ -1,6 +1,6 @@
 # Which Go files each ported part was written from. The first line is the commit they were read at.
-base 535b236ca1e27ebfa08ae03330321707842d1d39
-crates/auth            internal/auth internal/grpcapi/auth.go internal/retail/session.go internal/retail/roles.go internal/retail/http_auth.go internal/retail/service.go internal/config/config.go internal/db/internal_tokens.go internal/db/portal_users.go internal/db/api_credentials.go internal/db/organizations.go
+base ce92effb8969bfe793477a60608b0f4e23f9f6b9
+crates/auth            internal/auth internal/grpcapi/auth.go internal/retail/session.go internal/retail/roles.go internal/retail/http_auth.go internal/retail/service.go internal/config/config.go internal/db/internal_tokens.go internal/db/portal_users.go internal/db/api_credentials.go internal/db/partner_keys.go internal/db/partner_keys_import.go internal/config/partner_keys.go cmd/abeds/mode_partner_keys.go internal/db/organizations.go
 crates/booking         internal/booking internal/commerce internal/markup internal/incidents internal/pricedisputes
 crates/db              migrations internal/db internal/capability
 crates/mapping         internal/mappingimport internal/suppliermap internal/server/unswept.go internal/ingest/matching_syncs.go cmd/abeds/mode_match.go cmd/abeds/auto_match.go cmd/abeds/mode_buildings.go cmd/abeds/mode_places.go cmd/abeds/mode_hashimages.go cmd/abeds/mode_suppliermap.go

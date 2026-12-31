@@ -10,8 +10,8 @@
 //! http://retail.localhost:8124   the site of the agencies: agent@browser.example
 //! ```
 //!
-//! The password of all of them is `made-up-password`. `parity/browser` lets the browser tests of the Go service loose on
-//! it. Needs the clone `abeds_catalogue`: see `parity/goldens/catalogue`.
+//! The password of all of them is `made-up-password`, and the partner API takes the key `browser-partner` with the secret
+//! `made-up-secret`. `parity/browser` lets the browser tests of the Go service loose on it. Needs the clone `abeds_catalogue`: see `parity/goldens/catalogue`.
 
 mod desk;
 #[path = "../crates/search/tests/made_up/mod.rs"]
@@ -20,6 +20,7 @@ mod made_up;
 use std::sync::Arc;
 use std::time::Duration;
 
+use abeds_auth::client::Clients;
 use abeds_partner_api::search::Searches;
 use abeds_search::{Connections, SearchService};
 use jiff::Timestamp;
@@ -86,6 +87,9 @@ async fn serve() -> laravel::Result<()> {
             desk::script(include_str!("../parity/browser/setup.sql")).await?;
             let search = desk::open(&app).await?;
             connect_suppliers(&search).await?;
+            // Our staff makes keys here that work at once, so they are those of the database.
+            let clients = app.resolve::<Clients>().await;
+            app.swap(desk::retail(&search)?.with_clients(clients.into()));
             app.swap(Searches::new(search));
             let counts = db::query!("SELECT coalesce(max(id), 0) FROM own_portal.mapping_stats");
             Ok(counts.scalar().await?.unwrap_or_default())

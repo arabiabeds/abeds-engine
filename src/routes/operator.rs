@@ -27,10 +27,10 @@ use crate::http::handlers::operator::search::{by_location, by_property};
 use crate::http::handlers::operator::{
     adapters, agencies, agency_ledger, agency_users, all_supplier_accounts, booking_invoice, client_link,
     client_link_candidates, client_link_history, client_link_preview, client_payments, clients, disputes, invoices, me,
-    metrics, organization_context, organization_settings, organizations, photo_ranges, photo_usage,
-    portal_user_password, portal_users, retail_settings, session, session_log, supplier_access,
-    supplier_access_history, supplier_accounts, supplier_capabilities, supplier_credentials, supplier_profiles,
-    supplier_terms, suppliers, taxes, tokens,
+    metrics, organization_context, organization_settings, organizations, partner_key_activity, partner_key_events,
+    partner_key_secret, partner_keys, photo_ranges, photo_usage, portal_user_password, portal_users, retail_settings,
+    session, session_log, supplier_access, supplier_access_history, supplier_accounts, supplier_capabilities,
+    supplier_credentials, supplier_profiles, supplier_terms, suppliers, taxes, tokens,
 };
 use crate::http::operator::{Who, holder, in_person, only_our_pages, operator, recorded, signed_in, viewer};
 use crate::http::web_files::compressed;
@@ -80,7 +80,7 @@ pub fn routes(route: &mut Router, has_mapping: bool) {
             });
         route
             .prefix("/act-as")
-            .middleware((operator("search:read"), in_person))
+            .middleware((operator("search:read"), in_person("searching as a client or agency")))
             .group(|route| {
                 route.get("/subjects", subjects::index);
                 route
@@ -106,6 +106,22 @@ pub fn routes(route: &mut Router, has_mapping: bool) {
         route.prefix("/clients").group(|route| {
             route.middleware(operator("clients:read")).group(client_reads);
             route.middleware(operator("clients:write")).group(client_writes);
+        });
+        route.prefix("/partner-keys").group(|route| {
+            route.middleware(operator("clients:read")).group(|route| {
+                route.get("/", partner_keys::index);
+                route.get("/{api_key}/events", partner_key_events::index);
+            });
+            // A secret is shown to a person, once.
+            route
+                .middleware((operator("clients:write"), in_person("managing partner keys")))
+                .group(|route| {
+                    route.post("/", partner_keys::store);
+                    route.put("/{api_key}", partner_keys::update);
+                    route.post("/{api_key}/rotate", partner_key_secret::store);
+                    route.post("/{api_key}/enable", partner_key_activity::store);
+                    route.post("/{api_key}/disable", partner_key_activity::destroy);
+                });
         });
         route.prefix("/retail").group(|route| {
             route.middleware(operator("retail:read")).group(retail_reads);

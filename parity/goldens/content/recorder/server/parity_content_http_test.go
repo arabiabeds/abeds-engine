@@ -68,14 +68,15 @@ func TestParityContentHTTP(t *testing.T) {
 
 	all := []string{"content", "geography", "search", "booking", "messaging", "webhooks"}
 	cfg := &config.Config{EnabledModules: all}
+	keys := []config.APIClient{}
 	for key, modules := range map[string][]string{"key-free": all, "key-content": {"content"}, "key-test": all, "local_test_key": all} {
 		client := config.APIClient{Key: key, Secret: "secret of " + key, Mode: "live", Modules: modules}
 		if key == "key-test" {
 			client.Mode = "test"
 		}
-		cfg.APIClients = append(cfg.APIClients, client)
-		cfg.Clients()[key] = client
+		keys = append(keys, client)
 	}
+	cfg.SetPartnerKeys(keys)
 	s := New(cfg, repo, nil, nil, nil, booking.NewService(cfg, repo, nil, nil))
 	s.httpServer.Handler = s.buildHandler()
 	srv := httptest.NewServer(s.HandlerForTest())

@@ -77,15 +77,19 @@ func newParityServer(t *testing.T, dsn string) *parityServer {
 	cfg := &config.Config{EnabledModules: all, SessionLogMaxBodyBytes: 4 << 20, SessionSecret: "synthetic-session-secret",
 		PortalUsers: []config.PortalUser{{Username: "operator", Role: config.PortalRoleOperator, OrganizationID: 1}, {Username: "viewer", Role: config.PortalRoleViewer, OrganizationID: 1}}}
 	calls := grpcapi.Config{Host: "127.0.0.1", Port: "0"}
+	keys, callers := []config.APIClient{}, map[string]grpcapi.Client{}
 	for _, key := range p.keys {
 		client := config.APIClient{Key: key, Secret: "secret of " + key, Mode: "live", Modules: all}
 		caller := grpcapi.Client{Key: key, Secret: client.Secret, Mode: grpcapi.ModeLive, OrganizationID: 1}
 		if key == "key-test" {
 			client.Mode, caller.Mode = "test", grpcapi.ModeTest
 		}
-		cfg.APIClients = append(cfg.APIClients, client)
-		cfg.Clients()[key] = client
-		calls.Clients = append(calls.Clients, caller)
+		keys, callers[key] = append(keys, client), caller
+	}
+	cfg.SetPartnerKeys(keys)
+	calls.LookupClient = func(key string, _ time.Time) (grpcapi.Client, bool) {
+		caller, ok := callers[key]
+		return caller, ok
 	}
 	bookings := booking.NewParityService(cfg, p.shop.Repo, p.shop.Search)
 	bookings.SetFXTable(fx.NewTable(map[string]float64{"USD": 1, "EUR": 0.92, "SAR": 3.75, "AED": 3.6725, "TRY": 41.2}))

@@ -4,7 +4,7 @@
     "title": "ArabiaBeds Partner API",
     "version": "1.0.0",
     "summary": "Hotel content, geography, availability search, booking and guest messaging.",
-    "description": "Hotel content, geography, availability search, booking and guest↔property\nmessaging - one JSON API under `https://engine.arabiabeds.online/client/v1`.\n\nEverything is UTF-8 JSON with `Content-Type: application/json`. Dates are\n`YYYY-MM-DD`, money is a JSON number with 2 decimals, currency is a 3-letter\nuppercase code, timestamps are RFC3339 UTC.\n\n## Versioning\n\nThis is version 1 of the ArabiaBeds Partner API (`/client/v1`). Within v1 we\nonly make backward-compatible changes: new endpoints, new optional request\nfields, new response fields, new enum values where documented as open. Your\nclient must ignore response fields it does not know. Anything that would break\nan existing integration ships as a new version (`/client/v2`) alongside v1.\n\nOlder `/api/v1` paths exist for legacy integrations; do not use them.\n\n## Authentication\n\nEvery `/client/v1/**` operation except `GET /client/v1/health` requires an\nHMAC `Authorization` header:\n\n```\nAuthorization: ABEDS apikey=<api_key>,signature=<hex>,timestamp=<unix_seconds>\nsignature = SHA512( api_key + api_secret + timestamp )    // lowercase hex\n```\n\n- Timestamp skew tolerance is **±300 s**. Outside it the response is `401`\n  with `code: \"unauthorized\"`, `field: \"timestamp\"` and\n  `details.skew_seconds` (your offset from server time). There is no separate\n  `stale_timestamp` code.\n- The signature is compared in constant time.\n- Authenticated responses carry `X-Abeds-Mode: live|test`.\n- **Each credential is a tenant.** A booking belongs to the api key that\n  created it, and the booking, messaging and webhook operations only ever\n  reach that key's own itineraries. An itinerary owned by another credential\n  answers `404 not_found`, identical to one that does not exist.\n- CORS: `Access-Control-Allow-Origin: *` on `/client/v1/**` with\n  `Authorization` allowed and `OPTIONS` preflight handled.\n\n## The booking flow\n\n1. `POST /client/v1/search/by-location` or `/search/by-property` - every\n   rate plan carries an opaque `rate_id`, bound to your credential and\n   quotable for 15 minutes after the search.\n2. `POST /client/v1/bookings/prebook` with that `rate_id` (nothing else is\n   required). The price and availability are revalidated and you receive a\n   one-time `prebook_token`. A prebook is a price and availability check valid for 15 minutes; it does not block inventory.\n   `POST /client/v1/bookings/quote` is the same operation under its first v1\n   path, and `hold_token` carries the same value as `prebook_token` - a\n   deprecated alias that stays in v1.\n3. `POST /client/v1/bookings` with the `prebook_token` (or `hold_token`) and\n   the guest (the prebook carries the stay). The\n   booking is `CONFIRMED` (instant confirmation) or `PENDING` (the quote's\n   `confirmation` was `on_request`; the hotel confirms later).\n\n## Test mode\n\nTest mode is a property of the credential (responses carry\n`X-Abeds-Mode: test`); there is no request flag.\n\n- Reads, including search, return **real** live availability and content.\n- Prebook with a real `rate_id` from **your own** search returns a\n  `TEST-HOLD-…` `prebook_token` (and the same `hold_token`) priced at the searched price. It is one-time and\n  expires with the offer (15 minutes).\n- Create with that token returns the normal success payload with\n  `test_mode: true`, `TEST-` prefixed ids (`itinerary_id` = `TEST-<digits>`,\n  `booking_id` = `TEST-BKG-…`) and status `CONFIRMED` or `PENDING`. No\n  supplier is called and nothing is persisted. The guest name is forced to\n  `Test Test`.\n- Validation errors are identical to live mode.\n- `GET` of a `TEST-…` itinerary (and its messages) returns a deterministic\n  synthetic record derived from the id - not the hotel you booked.\n- Update, cancel and messaging on a `TEST-…` itinerary validate and persist\n  nothing; `message_id` is `TEST-msg-…`.\n- `POST /client/v1/webhooks/simulate` is `403 forbidden` for a test\n  credential.\n\n## Prices\n\n- Prices are in the request `currency` (default: your account's default\n  currency, USD unless agreed otherwise).\n- `total_rate` is the all-in amount charged for the stay, taxes included.\n  `total_with_taxes` equals `total_rate`; `taxes_and_fees` is `0` when the\n  supplier does not itemise them (they are included). `nightly_rate` is\n  `total_rate / nights`.\n- The quote returns `currency`/`total_rate` in the settlement currency the\n  booking is charged in, plus `display_total_rate`/`display_currency` in your\n  request currency.\n\n## Business rules\n\nEnforced identically over REST and gRPC:\n\n1. **Check-in not in the past** - `checkin` must be today (UTC) or later.\n   Violation → `422 rule_violation` with `field: \"checkin\"` whose `message`\n   begins `CHECK-IN RULE VIOLATION`.\n2. **Refundability is a term, not a gate** - non-refundable and partially\n   refundable rates are quoted and booked like refundable ones; filter with\n   `refundable_only` / `refundability` to see only refundable rates.\n3. `checkout` must be strictly after `checkin`; maximum stay 30 nights.\n   Violation → `400 invalid_request` with `field: \"checkout\"`.\n4. Occupancy must be ≥ 1 and ≤ the selected room's `max_occupancy`.\n\n## Error envelope\n\nEvery non-2xx response from `/client/v1/**` has the same body:\n\n```json\n{ \"error\": { \"code\": \"invalid_request\", \"message\": \"human readable\",\n             \"field\": \"checkin\", \"details\": {} } }\n```\n\n`field` and `details` are optional. The `code` vocabulary is closed:\n\n| HTTP | `code` | Meaning |\n|---|---|---|\n| 400 | `invalid_request` | Malformed body, missing or invalid field (`field` names it). |\n| 401 | `unauthorized` | Missing/invalid `Authorization`, or a stale timestamp. |\n| 403 | `forbidden` | Authenticated but not allowed (e.g. a test credential on `webhooks/simulate`). |\n| 403 | `not_entitled` | Your contract does not include the module this route belongs to. |\n| 404 | `not_found` | Unknown property, room, region, itinerary, or an unknown/expired `rate_id` / `prebook_token`. |\n| 409 | `conflict` | Well formed, but the current state forbids it (e.g. optional quote fields do not match the searched rate, or the price/refundability changed since the quote). |\n| 409 | `not_supported` | The supplier behind this booking does not support the operation. |\n| 422 | `rule_violation` | A business rule was broken; `message` begins with a stable prefix. |\n| 429 | `rate_limited` | Slow down and retry. |\n| 500 | `internal` | Unexpected server-side failure. Safe to retry. |\n\n## gRPC\n\nThe same operations are available over gRPC at `engine.arabiabeds.online:443`\n(TLS), package `abeds.v1`, authenticated with the same HMAC scheme in the\n`authorization` metadata.\n\n## Response conventions\n\n- Unknown query parameters are ignored, never a `400`.\n- List responses include `total`, `returned`, `limit`, `offset`.\n- Search runs over a **bounded candidate pool** and reports it as\n  `candidate_set: {examined, cap, truncated}`, so `total_matched` counts\n  matches within that pool.\n- Search returns canonical property ids (`H##########`); a canonical id is\n  accepted everywhere a property id is.\n\n## Icon keys\n\nAmenity, theme and tag objects carry an `icon` key from a fixed vocabulary\n(the enum of the `IconKey` schema); unknown names fall back to `dot`.",
+    "description": "Hotel content, geography, availability search, booking and guest↔property\nmessaging - one JSON API under `https://engine.arabiabeds.online/client/v1`.\n\nEverything is UTF-8 JSON with `Content-Type: application/json`. Dates are\n`YYYY-MM-DD`, money is a JSON number with 2 decimals, currency is a 3-letter\nuppercase code, timestamps are RFC3339 UTC.\n\n## Versioning\n\nThis is version 1 of the ArabiaBeds Partner API (`/client/v1`). Within v1 we\nonly make backward-compatible changes: new endpoints, new optional request\nfields, new response fields, new enum values where documented as open. Your\nclient must ignore response fields it does not know. Anything that would break\nan existing integration ships as a new version (`/client/v2`) alongside v1.\n\nOlder `/api/v1` paths exist for legacy integrations; do not use them.\n\n## Authentication\n\nEvery `/client/v1/**` operation except `GET /client/v1/health` requires an\n`Authorization` header. There are two ways to fill it, with the same api key\nand secret, and you may use both side by side:\n\n- **HMAC**: sign each request yourself (below).\n- **Access token**: exchange the key and secret for a short-lived token and\n  send that (OAuth 2.0 client credentials, \"Access tokens\" below).\n\n### HMAC\n\n```\nAuthorization: ABEDS apikey=<api_key>,signature=<hex>,timestamp=<unix_seconds>\nsignature = SHA512( api_key + api_secret + timestamp )    // lowercase hex\n```\n\n- Timestamp skew tolerance is **±300 s**. Outside it the response is `401`\n  with `code: \"unauthorized\"`, `field: \"timestamp\"` and\n  `details.skew_seconds` (your offset from server time). There is no separate\n  `stale_timestamp` code.\n- The signature is compared in constant time.\n\n### Access tokens\n\n`POST /client/v1/oauth/token` with `grant_type=client_credentials`, your api\nkey and secret in HTTP Basic (or as `client_id` / `client_secret` in the form\nbody) answers `{\"access_token\", \"token_type\": \"Bearer\", \"expires_in\"}`. Send it\nuntil it expires:\n\n```\nAuthorization: Bearer abeds_at_...\n```\n\n- `expires_in` is the lifetime in seconds: an hour today, but read it\n  instead of assuming one. There is no refresh token; request a new one the\n  same way. Reuse a token instead of requesting one per call.\n- A token that is not accepted answers `401` with `code: \"unauthorized\"`,\n  `details.reason` = `token_expired` or `token_invalid`, and\n  `WWW-Authenticate: Bearer error=\"invalid_token\"`.\n- Call the token endpoint from your server, never from a page: it answers no\n  CORS header.\n\n### Both\n\n- Authenticated responses carry `X-Abeds-Mode: live|test`.\n- **Each credential is a tenant.** A booking belongs to the api key that\n  created it, and the booking, messaging and webhook operations only ever\n  reach that key's own itineraries. An itinerary owned by another credential\n  answers `404 not_found`, identical to one that does not exist.\n- CORS: `Access-Control-Allow-Origin: *` on `/client/v1/**` with\n  `Authorization` allowed and `OPTIONS` preflight handled, except the token\n  endpoint.\n\n## The booking flow\n\n1. `POST /client/v1/search/by-location` or `/search/by-property` - every\n   rate plan carries an opaque `rate_id`, bound to your credential and\n   quotable for 15 minutes after the search.\n2. `POST /client/v1/bookings/prebook` with that `rate_id` (nothing else is\n   required). The price and availability are revalidated and you receive a\n   one-time `prebook_token`. A prebook is a price and availability check valid for 15 minutes; it does not block inventory.\n   `POST /client/v1/bookings/quote` is the same operation under its first v1\n   path, and `hold_token` carries the same value as `prebook_token` - a\n   deprecated alias that stays in v1.\n3. `POST /client/v1/bookings` with the `prebook_token` (or `hold_token`) and\n   the guest (the prebook carries the stay). The\n   booking is `CONFIRMED` (instant confirmation) or `PENDING` (the quote's\n   `confirmation` was `on_request`; the hotel confirms later).\n\n## Test mode\n\nTest mode is a property of the credential (responses carry\n`X-Abeds-Mode: test`); there is no request flag.\n\n- Reads, including search, return **real** live availability and content.\n- Prebook with a real `rate_id` from **your own** search returns a\n  `TEST-HOLD-…` `prebook_token` (and the same `hold_token`) priced at the searched price. It is one-time and\n  expires with the offer (15 minutes).\n- Create with that token returns the normal success payload with\n  `test_mode: true`, `TEST-` prefixed ids (`itinerary_id` = `TEST-<digits>`,\n  `booking_id` = `TEST-BKG-…`) and status `CONFIRMED` or `PENDING`. No\n  supplier is called and nothing is persisted. The guest name is forced to\n  `Test Test`.\n- Validation errors are identical to live mode.\n- `GET` of a `TEST-…` itinerary (and its messages) returns a deterministic\n  synthetic record derived from the id - not the hotel you booked.\n- Update, cancel and messaging on a `TEST-…` itinerary validate and persist\n  nothing; `message_id` is `TEST-msg-…`.\n- `POST /client/v1/webhooks/simulate` is `403 forbidden` for a test\n  credential.\n\n## Prices\n\n- Prices are in the request `currency` (default: your account's default\n  currency, USD unless agreed otherwise).\n- `total_rate` is the all-in amount charged for the stay, taxes included.\n  `total_with_taxes` equals `total_rate`; `taxes_and_fees` is `0` when the\n  supplier does not itemise them (they are included). `nightly_rate` is\n  `total_rate / nights`.\n- The quote returns `currency`/`total_rate` in the settlement currency the\n  booking is charged in, plus `display_total_rate`/`display_currency` in your\n  request currency.\n\n## Business rules\n\nEnforced identically over REST and gRPC:\n\n1. **Check-in not in the past** - `checkin` must be today (UTC) or later.\n   Violation → `422 rule_violation` with `field: \"checkin\"` whose `message`\n   begins `CHECK-IN RULE VIOLATION`.\n2. **Refundability is a term, not a gate** - non-refundable and partially\n   refundable rates are quoted and booked like refundable ones; filter with\n   `refundable_only` / `refundability` to see only refundable rates.\n3. `checkout` must be strictly after `checkin`; maximum stay 30 nights.\n   Violation → `400 invalid_request` with `field: \"checkout\"`.\n4. Occupancy must be ≥ 1 and ≤ the selected room's `max_occupancy`.\n\n## Error envelope\n\nEvery non-2xx response from `/client/v1/**` has the same body (the token\nendpoint alone answers the OAuth 2.0 one, `{\"error\", \"error_description\"}`):\n\n```json\n{ \"error\": { \"code\": \"invalid_request\", \"message\": \"human readable\",\n             \"field\": \"checkin\", \"details\": {} } }\n```\n\n`field` and `details` are optional. The `code` vocabulary is closed:\n\n| HTTP | `code` | Meaning |\n|---|---|---|\n| 400 | `invalid_request` | Malformed body, missing or invalid field (`field` names it). |\n| 401 | `unauthorized` | Missing/invalid `Authorization`, a stale timestamp, or an expired access token. |\n| 403 | `forbidden` | Authenticated but not allowed (e.g. a test credential on `webhooks/simulate`). |\n| 403 | `not_entitled` | Your contract does not include the module this route belongs to. |\n| 404 | `not_found` | Unknown property, room, region, itinerary, or an unknown/expired `rate_id` / `prebook_token`. |\n| 409 | `conflict` | Well formed, but the current state forbids it (e.g. optional quote fields do not match the searched rate, or the price/refundability changed since the quote). |\n| 409 | `not_supported` | The supplier behind this booking does not support the operation. |\n| 422 | `rule_violation` | A business rule was broken; `message` begins with a stable prefix. |\n| 429 | `rate_limited` | Slow down and retry. |\n| 500 | `internal` | Unexpected server-side failure. Safe to retry. |\n\n## gRPC\n\nThe same operations are available over gRPC at `engine.arabiabeds.online:443`\n(TLS), package `abeds.v1`, authenticated with the same HMAC signature or access\ntoken in the `authorization` metadata. Tokens are requested over REST.\n\n## Response conventions\n\n- Unknown query parameters are ignored, never a `400`.\n- List responses include `total`, `returned`, `limit`, `offset`.\n- Search runs over a **bounded candidate pool** and reports it as\n  `candidate_set: {examined, cap, truncated}`, so `total_matched` counts\n  matches within that pool.\n- Search returns canonical property ids (`H##########`); a canonical id is\n  accepted everywhere a property id is.\n\n## Icon keys\n\nAmenity, theme and tag objects carry an `icon` key from a fixed vocabulary\n(the enum of the `IconKey` schema); unknown names fall back to `dot`.",
     "contact": {
       "name": "ArabiaBeds Technology",
       "email": "tech@arabiabeds.com"
@@ -23,9 +23,16 @@
   "security": [
     {
       "AbedsHmac": []
+    },
+    {
+      "AbedsAccessToken": []
     }
   ],
   "tags": [
+    {
+      "name": "Authentication",
+      "description": "Access tokens: OAuth 2.0 client credentials, the alternative to signing each request."
+    },
     {
       "name": "Health",
       "description": "Liveness probe and content counters."
@@ -146,6 +153,190 @@
         "operationId": "getApiHealth",
         "summary": "Liveness probe",
         "description": "Liveness probe. The only `/client/v1/**` route that needs no authentication."
+      }
+    },
+    "/client/v1/oauth/token": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "createAccessToken",
+        "summary": "Request an access token",
+        "description": "Exchanges your api key and secret for a short-lived access token (OAuth 2.0 client credentials, RFC 6749 §4.4). Send the token as `Authorization: Bearer <access_token>` on every other operation, REST and gRPC, until it expires; then request a new one the same way. HMAC signing keeps working and needs no token.\n\nSend the key and secret with HTTP Basic (preferred) or in the form body, never both and never in the URL. Every api key may request tokens, test keys included; the token acts exactly as its key. Unknown parameters are ignored. Errors follow RFC 6749 §5.2, not the envelope of the other operations.",
+        "security": [
+          {
+            "AbedsKeyAndSecret": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessTokenRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "Key and secret in HTTP Basic",
+                  "value": {
+                    "grant_type": "client_credentials"
+                  }
+                },
+                "body": {
+                  "summary": "Key and secret in the body",
+                  "value": {
+                    "grant_type": "client_credentials",
+                    "client_id": "abeds_test_pk_7f3c1d29",
+                    "client_secret": "<your secret>"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The token. `Cache-Control: no-store`.",
+            "headers": {
+              "X-Abeds-Mode": {
+                "$ref": "#/components/headers/XAbedsMode"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                },
+                "example": {
+                  "access_token": "abeds_at_eyJ2IjoxfQ.c2lnbmF0dXJl",
+                  "token_type": "Bearer",
+                  "expires_in": 3600
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`, `unsupported_grant_type` or `invalid_scope`: the request is not one this endpoint can read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "value": {
+                      "error": "invalid_request",
+                      "error_description": "grant_type is required and must be client_credentials"
+                    }
+                  },
+                  "unsupported_grant_type": {
+                    "value": {
+                      "error": "unsupported_grant_type",
+                      "error_description": "grant_type must be client_credentials"
+                    }
+                  },
+                  "invalid_scope": {
+                    "value": {
+                      "error": "invalid_scope",
+                      "error_description": "scopes are not supported; a token can do what its api key can do"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_client`: no credentials, or an unknown api key or wrong secret (answered alike).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme to authenticate with.",
+                "schema": {
+                  "type": "string",
+                  "example": "Basic realm=\"ArabiaBeds Partner API\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                },
+                "examples": {
+                  "invalid_client": {
+                    "value": {
+                      "error": "invalid_client",
+                      "error_description": "unknown client or wrong secret"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`temporarily_unavailable`: too many failed requests for this api key from your address. HMAC requests and tokens you hold keep working.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer",
+                  "example": 900
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                },
+                "examples": {
+                  "too_many_failures": {
+                    "value": {
+                      "error": "temporarily_unavailable",
+                      "error_description": "too many failed requests for this client; try again in 900 seconds"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`server_error`: a failure on our side. Safe to retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                },
+                "examples": {
+                  "server_error": {
+                    "value": {
+                      "error": "server_error",
+                      "error_description": "the token could not be issued"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`temporarily_unavailable`: access tokens are switched off. Sign requests with HMAC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                },
+                "examples": {
+                  "switched_off": {
+                    "value": {
+                      "error": "temporarily_unavailable",
+                      "error_description": "access tokens are not available on this server; sign requests with HMAC instead"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/client/v1/stats": {
@@ -547,6 +738,9 @@
         "security": [
           {
             "AbedsHmac": []
+          },
+          {
+            "AbedsAccessToken": []
           },
           {
             "PortalSession": []
@@ -3379,6 +3573,9 @@
         "security": [
           {
             "AbedsHmac": []
+          },
+          {
+            "AbedsAccessToken": []
           }
         ],
         "requestBody": {
@@ -3868,6 +4065,9 @@
         "security": [
           {
             "AbedsHmac": []
+          },
+          {
+            "AbedsAccessToken": []
           }
         ],
         "responses": {
@@ -6838,7 +7038,7 @@
         ],
         "operationId": "internalListClients",
         "summary": "List clients",
-        "description": "**Internal Control API.** Accepts a scoped Internal API bearer token (`clients:read`) or a portal session with an effective Organization context and the operator role.\n\n`own_portal.clients` (migration `0037`): a client with an optional USD credit limit and an optional link to one `API_CLIENTS` key. A blank/null `credit_limit_usd` means unlimited.",
+        "description": "**Internal Control API.** Accepts a scoped Internal API bearer token (`clients:read`) or a portal session with an effective Organization context and the operator role.\n\n`own_portal.clients` (migration `0037`): a client with an optional USD credit limit and an optional link to one partner key. A blank/null `credit_limit_usd` means unlimited.",
         "security": [
           {
             "PortalSession": []
@@ -6954,7 +7154,7 @@
         ],
         "operationId": "internalCreateClient",
         "summary": "Create a client",
-        "description": "Body `{name, api_key?, credit_limit_usd?, notes?}`. `name` is required. A non-empty `api_key` must match a configured `API_CLIENTS` credential. A blank/absent `credit_limit_usd` stores NULL (unlimited); `0` is a genuine zero limit that blocks every booking.\n\n**Also requires the `operator` role** (`PORTAL_USERS` third field). A `viewer`\nsession gets `403 forbidden` and does not see the screen in `/portal/me`.",
+        "description": "Body `{name, api_key?, credit_limit_usd?, notes?}`. `name` is required. A non-empty `api_key` must be an existing partner key. A blank/absent `credit_limit_usd` stores NULL (unlimited); `0` is a genuine zero limit that blocks every booking.\n\n**Also requires the `operator` role** (`PORTAL_USERS` third field). A `viewer`\nsession gets `403 forbidden` and does not see the screen in `/portal/me`.",
         "security": [
           {
             "PortalSession": []
@@ -6972,7 +7172,7 @@
                   },
                   "api_key": {
                     "type": "string",
-                    "description": "Must match a configured API_CLIENTS credential."
+                    "description": "Must be an existing partner key."
                   },
                   "credit_limit_usd": {
                     "type": "number",
@@ -7224,7 +7424,7 @@
                   },
                   "api_key": {
                     "type": "string",
-                    "description": "Must match a configured API_CLIENTS credential."
+                    "description": "Must be an existing partner key."
                   },
                   "credit_limit_usd": {
                     "type": "number",
@@ -17427,7 +17627,8 @@
                       "description": "What is enforced; for an agency the intersection along its chain."
                     },
                     "rules_loaded": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "false when the rule was saved and this server could not read the rules back (or never read them): the older rules stay enforced until a read succeeds, tried every 30 s."
                     },
                     "available_suppliers": {
                       "type": "array",
@@ -17625,6 +17826,465 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalListPartnerKeys",
+        "summary": "List partner API keys",
+        "description": "**Internal Control API.** A scoped Internal API bearer token (`clients:read`) or a portal session with an effective Organization context and the operator role. The keys of the effective Organization, without developer accounts' own test keys. Never a secret.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, and every module a key can be limited to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "partner_keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InternalPartnerKey"
+                      }
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalCreatePartnerKey",
+        "summary": "Create a partner API key",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. The server makes the key and the secret. A client has at most one live and one test key, disabled ones counting (409). The answer carries the secret, with `Cache-Control: no-store`; it cannot be read again.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "client_id",
+                  "mode"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "test"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Empty = the client's name."
+                  },
+                  "modules": {
+                    "type": "array",
+                    "description": "Modules the key may call. Empty or absent = every module.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created. `partner_key.in_force` says whether REST and gRPC accept it already; the secret is answered either way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalPartnerKeySecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys/{api_key}": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalUpdatePartnerKey",
+        "summary": "Edit a partner API key",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. A full replacement: an absent `modules` is every module, an absent `client_id` takes a test key from its client. `client_id` on a live key is 400, because a live key's client is set by the client's `api_key`. The api key itself never changes.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "modules": {
+                    "type": "array",
+                    "description": "Modules the key may call. Empty or absent = every module.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "client_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "description": "The client of a test key."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key as stored now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalPartnerKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys/{api_key}/rotate": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalRotatePartnerKey",
+        "summary": "Change a partner API key's secret",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. `now` refuses every older secret from that moment (on another server, at its next successful refresh: up to 30 s, longer while it cannot read the database); `after_24_hours` keeps the old one working beside the new one for 24 hours, on REST, gRPC and access tokens. 409 for a disabled key, for the public sandbox key, and for `after_24_hours` while such a period is running. The answer carries the secret, with `Cache-Control: no-store`; it cannot be read again.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "old_secret_ends"
+                ],
+                "properties": {
+                  "old_secret_ends": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "after_24_hours"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new secret. `partner_key.in_force` is false only for a key that was not accepted before either.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalPartnerKeySecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys/{api_key}/disable": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalDisablePartnerKey",
+        "summary": "Disable a partner API key",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. Every call with the key is refused from that moment (on another server, at its next successful refresh: up to 30 s, longer while it cannot read the database), and an old secret still in its period ends. Bookings, holds and the client stay. 409 for the public sandbox key. Repeating it is no error.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key as stored now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalPartnerKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys/{api_key}/enable": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalEnablePartnerKey",
+        "summary": "Enable a partner API key",
+        "description": "**Internal Control API.** A portal session with an effective Organization context and the operator role only: an Internal API token gets 403. The same secret works again. Repeating it is no error.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key as stored now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalPartnerKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-keys/{api_key}/events": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "internalListPartnerKeyEvents",
+        "summary": "History of a partner API key",
+        "description": "**Internal Control API.** A scoped Internal API bearer token (`clients:read`) or a portal session with an effective Organization context and the operator role. Newest first, at most 200. No secret is ever recorded.",
+        "security": [
+          {
+            "PortalSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was done to the key, and by whom.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "imported",
+                              "created",
+                              "rotated",
+                              "disabled",
+                              "enabled",
+                              "updated"
+                            ]
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "details": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -18513,7 +19173,8 @@
                       "description": "What is enforced; for an agency the intersection along its chain."
                     },
                     "rules_loaded": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "false when the rule was saved and this server could not read the rules back (or never read them): the older rules stay enforced until a read succeeds, tried every 30 s."
                     },
                     "available_suppliers": {
                       "type": "array",
@@ -21080,6 +21741,21 @@
         "name": "Authorization",
         "description": "Partner HMAC authentication. Send the header:\n\n```\nAuthorization: ABEDS apikey=<api_key>,signature=<hex>,timestamp=<unix_seconds>\n```\n\nwhere\n\n```\nsignature = SHA512( api_key + api_secret + timestamp )\n```\n\n- The three parts are concatenated with **no separators** and\n  `timestamp` is the same unix-seconds value you put in the header.\n- The digest is **lowercase hex** (128 characters).\n- Skew tolerance is **±300 s**; outside it the response is `401`\n  `unauthorized` with `field: \"timestamp\"` and `details.skew_seconds`.\n- Required on every `/client/v1/**` operation except\n  `GET /client/v1/health`.\n- Responses carry `X-Abeds-Mode: live|test` telling you which credential\n  mode served the request.\n\nWorked example - key `abeds_test_pk_7f3c1d29`, timestamp `1767225600`: hash\nthe single string `abeds_test_pk_7f3c1d29<your secret>1767225600` with\nSHA-512 and hex-encode it."
       },
+      "AbedsAccessToken": {
+        "type": "oauth2",
+        "description": "An access token in place of the HMAC signature: `Authorization: Bearer <access_token>`. It is obtained with the api key and secret (client credentials, no scopes) and acts exactly as that key.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://engine.arabiabeds.online/client/v1/oauth/token",
+            "scopes": {}
+          }
+        }
+      },
+      "AbedsKeyAndSecret": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "HTTP Basic with the api key as the user name and the api secret as the password. Only `POST /client/v1/oauth/token` takes it."
+      },
       "PortalSession": {
         "type": "apiKey",
         "in": "cookie",
@@ -21217,13 +21893,24 @@
         }
       },
       "Unauthorized": {
-        "description": "`401 unauthorized` - the `Authorization` header is missing, malformed, signed with the wrong secret, or its `timestamp` is more than 300 s from server time (then `field: \"timestamp\"` and `details.skew_seconds`).",
+        "description": "`401 unauthorized` - the `Authorization` header is missing, malformed, signed with the wrong secret, or its `timestamp` is more than 300 s from server time (then `field: \"timestamp\"` and `details.skew_seconds`). For an access token `details.reason` is `token_expired` or `token_invalid`.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorEnvelope"
             },
             "examples": {
+              "token_expired": {
+                "value": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "the access token has expired; request a new one from POST /client/v1/oauth/token",
+                    "details": {
+                      "reason": "token_expired"
+                    }
+                  }
+                }
+              },
               "bad_signature": {
                 "value": {
                   "error": {
@@ -21565,6 +22252,77 @@
         ],
         "description": "The inner error object of the envelope."
       },
+      "AccessTokenRequest": {
+        "type": "object",
+        "required": [
+          "grant_type"
+        ],
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": [
+              "client_credentials"
+            ]
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Your api key, when it is not sent with HTTP Basic."
+          },
+          "client_secret": {
+            "type": "string",
+            "description": "Your api secret, when it is not sent with HTTP Basic."
+          }
+        },
+        "description": "There are no scopes: a non-empty `scope` is refused with `invalid_scope`."
+      },
+      "AccessToken": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Opaque. Its content may change; do not parse it.",
+            "example": "abeds_at_eyJ2IjoxfQ.c2lnbmF0dXJl"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Lifetime in seconds, 60 to 86400.",
+            "example": 3600
+          }
+        },
+        "description": "Answer of `POST /client/v1/oauth/token`."
+      },
+      "OAuthError": {
+        "type": "object",
+        "required": [
+          "error",
+          "error_description"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A code of RFC 6749 §5.2, or `temporarily_unavailable` / `server_error`.",
+            "examples": [
+              "invalid_client"
+            ]
+          },
+          "error_description": {
+            "type": "string",
+            "description": "For a person reading it; the wording may change."
+          }
+        },
+        "description": "Error body of `POST /client/v1/oauth/token`, the only operation that does not answer `ErrorEnvelope`."
+      },
       "ErrorEnvelope": {
         "type": "object",
         "properties": {
@@ -21575,7 +22333,7 @@
         "required": [
           "error"
         ],
-        "description": "Body of every non-2xx response from `/client/v1/**`."
+        "description": "Body of every non-2xx response from `/client/v1/**` except `POST /client/v1/oauth/token` (`OAuthError`)."
       },
       "Image": {
         "type": "object",
@@ -28236,6 +28994,94 @@
           },
           "updated_by": {
             "type": "string"
+          }
+        }
+      },
+      "InternalPartnerKey": {
+        "type": "object",
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "description": "The tenant id of everything the partner owns; never changes."
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "modules": {
+            "type": "array",
+            "description": "Modules the key may call. Empty or absent = every module.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "client_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Last change made in the admin panel."
+          },
+          "secret_rotated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the secret was last changed."
+          },
+          "previous_secret_until": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When a replaced secret stops working; null when none does."
+          },
+          "public_sandbox": {
+            "type": "boolean",
+            "description": "The documented public sandbox key: its secret cannot be changed and it cannot be disabled."
+          },
+          "in_force": {
+            "type": "boolean",
+            "description": "Whether the server that answers treats the key exactly as it is stored (secret, replaced secret and its end, modules). false after a create, an enable or a change to a waiting key: it is saved and not accepted yet, because the key or the supplier access rules could not be read; the server tries again every 30 s. Also false while this server has not read a change another server made: up to 30 s, longer while it cannot read the database."
+          }
+        }
+      },
+      "InternalPartnerKeySecret": {
+        "type": "object",
+        "properties": {
+          "partner_key": {
+            "$ref": "#/components/schemas/InternalPartnerKey"
+          },
+          "api_secret": {
+            "type": "string",
+            "description": "Shown once."
           }
         }
       },

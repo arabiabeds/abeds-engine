@@ -41,10 +41,15 @@ list has the rules that stand beyond a single answer.
 
 | Rule | Test |
 | --- | --- |
-| Signatures, cookies and password hashes are the Go service's | `crates/auth/tests/goldens.rs` |
-| The key of a developer ends with its owner | `crates/auth/tests/database.rs` · `an_issued_key_stops_with_its_owner` |
-| A key that the other service has issued is picked up | `tests/startup.rs` · `a_key_issued_elsewhere_is_picked_up` |
-| Guessing is slowed down, whatever address the caller claims | `tests/retail.rs` · `wrong_passwords_count_for_the_caller_whatever_it_claims` |
+| Signatures, tokens, cookies and password hashes are the Go service's | `crates/auth/tests/goldens.rs` |
+| Tokens change nothing for signed requests, and a token is as good as its key | `tests/partner_sign_in.rs` · `tokens_change_nothing_for_signed_requests`, `a_token_is_as_good_as_its_key` |
+| What a change of a key takes away ends without reading the table again | `tests/partner_keys_in_force.rs` · `what_a_change_takes_away_ends_without_a_reading` |
+| A new or enabled key waits for the supplier rules | `tests/partner_keys_in_force.rs` · `a_new_key_waits_for_the_supplier_rules`, `an_enabled_key_waits_also_where_nobody_saw_it_disabled` |
+| A change brings back no secret that has ended | `tests/partner_keys_in_force.rs` · `a_change_brings_back_no_secret_that_another_server_ended` |
+| The key of a developer ends with the account | `tests/partner_keys_in_force.rs` · `the_key_of_a_developer_ends_with_the_account` |
+| The import of keys takes all of them or none | `tests/startup.rs` · `an_import_takes_all_or_nothing` |
+| One key that cannot be opened costs one partner | `tests/startup.rs` · `a_key_that_cannot_be_opened_is_left_out_alone` |
+| Guessing is slowed down, whatever address the caller claims | `tests/partner_sign_in.rs` · `guessing_a_secret_is_slow`; `tests/retail.rs` · `wrong_passwords_count_for_the_caller_whatever_it_claims` |
 | Somebody can always sign in to the portal | `crates/auth/tests/database.rs` · `somebody_can_always_sign_in` |
 | A page of another site changes nothing | `tests/operator.rs` · `a_page_of_another_site_changes_nothing` |
 
@@ -54,7 +59,7 @@ list has the rules that stand beyond a single answer.
 | --- | --- |
 | The retail host has the retail site only, the host of the session log has the log only | `tests/retail.rs` · `the_retail_host_serves_the_retail_site_only`; `tests/pages.rs` · `the_host_of_the_session_log_has_nothing_else` |
 | A browser runs no scripts but ours | `tests/retail.rs` · `a_browser_runs_nothing_but_our_own_scripts` |
-| A wrong setting stops the start | `tests/startup.rs` · `a_missing_credentials_key_stops_the_start`, `a_partner_of_an_unknown_organization_stops_the_start`, `a_switch_that_is_neither_on_nor_off_stops_the_start`, `a_host_that_two_sites_claim_stops_the_start`; `tests/search_setup.rs` · `a_wrong_setting_stops_the_start` |
+| A wrong setting stops the start | `tests/startup.rs` · `a_missing_credentials_key_stops_the_start`, `a_switch_that_is_neither_on_nor_off_stops_the_start`, `a_host_that_two_sites_claim_stops_the_start`; `tests/search_setup.rs` · `a_wrong_setting_stops_the_start` |
 | No command deletes all tables | `tests/startup.rs` · `no_command_deletes_all_tables` |
 | The database of the Go service is taken over once | `tests/startup.rs` · `the_database_of_the_go_service_is_taken_over_once` |
 | A refusal leaves the connection to the next request | `tests/connections.rs` · `a_refusal_leaves_the_connection_to_the_next_request` |

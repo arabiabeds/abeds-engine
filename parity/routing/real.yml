@@ -13,6 +13,7 @@ services:
       DATABASE_URL: postgres://postgres@abeds-engine-db/${DATABASE}
       SESSION_SECRET: made-up-session-secret
       SUPPLIER_CREDENTIALS_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+      # partner-keys:import takes it from here.
       API_CLIENTS: "made-up:made-up-secret:live:Made up"
       PORTAL_USERS: "made-up:made-up-password:operator"
       FX_RATES_URL: https://rates.example/

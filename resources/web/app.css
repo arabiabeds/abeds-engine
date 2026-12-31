@@ -1663,6 +1663,8 @@ span.ab-rl-cell { display: inline-flex; margin-top: 0; justify-content: flex-end
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 .ab-copybtn:hover { background: rgba(255, 255, 255, .2); }
+/* A new partner key and its secret (partner-keys.js): whole, on any width. */
+.ab-pk-value { overflow-wrap: anywhere; user-select: all; }
 
 /* ==========================================================================
    17  Dialogs, sheets, toasts

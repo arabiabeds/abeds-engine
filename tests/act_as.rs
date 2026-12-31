@@ -139,7 +139,7 @@ async fn open(app: &Application) -> laravel::Result<Arc<SearchService>> {
     script(include_str!("../parity/goldens/act_as/setup.sql")).await?;
     // Which suppliers somebody has is read at the start.
     let search = desk::open(app).await?;
-    app.swap(portal::retail(&search)?);
+    app.swap(portal::retail(app, &search).await?);
     app.swap(Searches {
         clock: made_up::clock,
         ..Searches::new(search.clone())

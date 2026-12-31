@@ -28,7 +28,6 @@ import (
 	"abeds/internal/avail"
 	"abeds/internal/booking"
 	"abeds/internal/commerce"
-	"abeds/internal/config"
 	"abeds/internal/content"
 	"abeds/internal/fx"
 	"abeds/internal/retail"
@@ -124,8 +123,6 @@ func TestParityActAs(t *testing.T) {
 	booker.SetNotifier(d.notifier)
 	server.shopSvc, server.roomSettler, server.actAsStore = bookings, bookings, repo
 	server.onBehalfAdopter, server.onBehalfBooker, server.onBehalfOwners = searcher, booker, server.retailSvc
-	// Without any partner their API says that it is switched off.
-	server.cfg.APIClients = []config.APIClient{server.cfg.Clients()["parity-one-limit"]}
 	server.cfg.ImageCDNMode, server.cfg.SessionLogMaxBodyBytes = "off", 4<<20
 	store, err := sqlitestore.Open(sqlitestore.Config{Dir: t.TempDir(), Key: bytes.Repeat([]byte{7}, 32), RetentionDays: 30})
 	must(err)

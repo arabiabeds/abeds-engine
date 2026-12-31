@@ -119,6 +119,8 @@ GET /internal/v1/mapping/taxes
 GET /internal/v1/mapping/template
 GET /internal/v1/organization-settings
 GET /internal/v1/organizations
+GET /internal/v1/partner-keys
+GET /internal/v1/partner-keys/{api_key}/events
 GET /internal/v1/portal-users
 GET /internal/v1/retail/agencies
 GET /internal/v1/retail/agencies/{agency_id}
@@ -206,6 +208,7 @@ POST /client/v1/bookings/{itinerary_id}/change-requests
 POST /client/v1/bookings/{itinerary_id}/changes
 POST /client/v1/bookings/{itinerary_id}/changes/preview
 POST /client/v1/bookings/{itinerary_id}/messages
+POST /client/v1/oauth/token
 POST /client/v1/search/by-location
 POST /client/v1/search/by-location/stream
 POST /client/v1/search/by-property
@@ -237,6 +240,10 @@ POST /internal/v1/mapping/proposals/{id}/decide
 POST /internal/v1/mapping/proposals/{id}/decision
 POST /internal/v1/mapping/rooms/proposals/run
 POST /internal/v1/organization-context
+POST /internal/v1/partner-keys
+POST /internal/v1/partner-keys/{api_key}/disable
+POST /internal/v1/partner-keys/{api_key}/enable
+POST /internal/v1/partner-keys/{api_key}/rotate
 POST /internal/v1/portal-users
 POST /internal/v1/portal-users/{user_id}/password
 POST /internal/v1/retail/agencies
@@ -299,6 +306,7 @@ PUT /internal/v1/mapping/taxes/mappings
 PUT /internal/v1/mapping/taxes/notices/{supplier_code}
 PUT /internal/v1/mapping/taxes/types/{code}
 PUT /internal/v1/organization-settings
+PUT /internal/v1/partner-keys/{api_key}
 PUT /internal/v1/portal-users/{user_id}
 PUT /internal/v1/retail/agencies/{agency_id}
 PUT /internal/v1/retail/agencies/{agency_id}/supplier-access

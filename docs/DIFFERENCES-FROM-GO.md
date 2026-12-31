@@ -23,7 +23,7 @@ Many of the rows have the same few reasons, so they are said once:
 | No start without `SUPPLIER_CREDENTIALS_KEY`, or when the folder of the session log cannot be opened | starts, and fails later | A missing setting is seen in the first minute |
 | Webhooks to clients start switched off (`PARTNER_WEBHOOK_DELIVERY=on`) | on unless switched off | Only one of the two services may send them |
 | Following up open bookings starts switched off (`BOOKING_RECONCILE=on`) | on unless switched off | The same |
-| The organization that a record of `API_CLIENTS` names is looked up, and an unknown one stops the start | reads the name and uses organization 1 | No booking for the wrong organization |
+| `partner-keys:import` uses the organization that a record names, and copies nothing when it does not know the name | reads the name, warns and uses organization 1 | No booking for the wrong organization |
 | `migrate:fresh` is refused everywhere | has no such command | The framework's deletes the tables of every project in the database |
 | `baseline:adopt` marks a database that Go has made, and refuses one that differs by a single migration | does not exist | Has to run once before the first `migrate` |
 | The matching jobs are commands (`match:hotels`, `match:destinations`, …) with names of their own for the options | `-mode match …` | The form of the framework. A wrong option is refused before the job starts |

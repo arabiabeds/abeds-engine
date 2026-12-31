@@ -30,6 +30,7 @@ use tower::ServiceExt as _;
 
 use super::guard::SignedInAs;
 use super::input::percent_decode;
+use super::oauth;
 use super::output::Failure;
 
 /// Below this a compressed body saves nothing worth its work.
@@ -83,7 +84,8 @@ async fn handle(routes: Router, https: bool, request: Request) -> Response {
     let started = Instant::now();
     let method = request.method().clone();
     let compress = accepts_gzip(request.headers());
-    let is_v1 = path.starts_with("/client/v1/") || path.starts_with("/api/v1/");
+    // A web page of a partner may call all of it but the one address that takes the secret.
+    let is_v1 = (path.starts_with("/client/v1/") || path.starts_with("/api/v1/")) && path != oauth::PATH;
 
     let mut response = if is_v1 && method == Method::OPTIONS {
         // A browser asks this before it sends a credential, so none is needed.

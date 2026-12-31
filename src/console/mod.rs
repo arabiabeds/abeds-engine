@@ -4,6 +4,7 @@ mod batch;
 mod database;
 mod evidence;
 mod matching;
+mod partner_keys;
 mod session_log;
 
 use laravel::console::Commands;

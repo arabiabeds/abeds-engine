@@ -29,7 +29,7 @@ clone first, see `parity/goldens/catalogue`.
 
 ## Baseline
 
-`database/schema/postgres-schema.sql` is the result of the Go service's 110 migration files, seed
+`database/schema/postgres-schema.sql` is the result of the Go service's 111 migration files, seed
 rows included. `baseline.sh` writes it again from a database that has them; use the `pg_dump` of the
 production major version, a newer one writes settings the older server refuses.
 

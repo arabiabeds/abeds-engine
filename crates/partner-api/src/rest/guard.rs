@@ -12,7 +12,7 @@ use abeds_auth::{Clients, Mode, Module, Principal, Refusal, partner};
 use abeds_foundation::error::{ApiError, Code};
 use axum::Extension;
 use axum::extract::{Request, State};
-use axum::http::header::AUTHORIZATION;
+use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse as _, Response};
@@ -23,6 +23,8 @@ use super::gateway::without_panic;
 use super::output::{Failure, refusal};
 
 const MODE: HeaderName = HeaderName::from_static("x-abeds-mode");
+/// What a refused access token is answered with (RFC 6750, 3). A refused signature never had such a header.
+const CHALLENGE: HeaderValue = HeaderValue::from_static("Bearer error=\"invalid_token\"");
 
 /// The caller of a guarded route, for its handler.
 pub type Caller = Extension<Principal>;
@@ -82,7 +84,7 @@ impl Guard {
     /// A portal session comes first: the portal's own pages call these routes. A developer's session
     /// does not count, because it would make them an operator of the live system. They call the API
     /// with their own key, like the partner they work for.
-    async fn principal(&self, headers: &HeaderMap) -> Result<Principal, Refusal> {
+    async fn principal(&self, headers: &HeaderMap) -> Result<Principal, Response> {
         let now = Timestamp::now();
         if let Some(user) = self.portal.principal(headers, now).await
             && !user.is_developer()
@@ -91,14 +93,29 @@ impl Guard {
         }
         let header = headers.get(AUTHORIZATION);
         let header = header.map(|value| String::from_utf8_lossy(value.as_bytes()));
-        partner::authenticate(&self.clients, header.as_deref(), now).map(Principal::Partner)
+        let refused = match partner::authenticate(&self.clients, header.as_deref(), now) {
+            Ok(client) => return Ok(Principal::Partner(client)),
+            Err(refused) => refused,
+        };
+        let is_token = header.is_some_and(|header| self.clients.takes_token(&header));
+        let is_denied = matches!(refused, Refusal::Denied(_));
+        let mut response = refusal(refused);
+        if is_token && is_denied {
+            response.headers_mut().insert(WWW_AUTHENTICATE, CHALLENGE);
+        }
+        Err(response)
     }
+}
+
+/// Tells a caller what their writes do.
+pub(super) fn mode_of(mode: Mode) -> (HeaderName, HeaderValue) {
+    (MODE, HeaderValue::from_static(mode.as_str()))
 }
 
 async fn check(State(rule): State<Rule>, mut request: Request, next: Next) -> Response {
     let principal = match rule.guard.principal(request.headers()).await {
         Ok(principal) => principal,
-        Err(refused) => return refusal(refused),
+        Err(refused) => return refused,
     };
     let mode = principal.mode();
     let name = SignedInAs(principal.log_name());
@@ -114,9 +131,7 @@ async fn check(State(rule): State<Rule>, mut request: Request, next: Next) -> Re
         // Caught here and not only at the gateway, so that the mode is told even then.
         without_panic(next.run(request)).await
     };
-    response
-        .headers_mut()
-        .insert(MODE, HeaderValue::from_static(mode.as_str()));
+    response.headers_mut().extend([mode_of(mode)]);
     response.extensions_mut().insert(name);
     response
 }

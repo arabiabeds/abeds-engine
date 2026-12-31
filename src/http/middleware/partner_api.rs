@@ -1,11 +1,13 @@
 //! The partner API at the address of the portal.
 
 use abeds_partner_api::rest::belongs_here;
+use abeds_partner_api::rest::oauth::CallerNetwork;
 use laravel::http::{Middleware, Next};
 use laravel::prelude::*;
 use tower::ServiceExt as _;
 
 use crate::config::sites::{Site, Sites};
+use crate::http::caller;
 use crate::services::partner_api::Rest;
 
 /// Hands a request for the partner API to its own router and leaves everything else alone.
@@ -18,10 +20,12 @@ pub struct PartnerApi {
 }
 
 impl Middleware for PartnerApi {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
         if !belongs_here(request.path()) || self.sites.at(&request.host()) != Site::Portal {
             return Ok(next.run(request).await);
         }
+        let network = CallerNetwork(caller::network(&request));
+        request.extensions_mut().insert(network);
         let router = laravel::resolve::<Rest>().await?.0.clone();
         let answer = router.oneshot(request.into_http()).await;
         Ok(Response::new(answer.unwrap_or_else(|never| match never {})))

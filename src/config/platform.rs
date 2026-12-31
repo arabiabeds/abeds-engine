@@ -17,9 +17,23 @@ pub struct SignIn {
     #[env("SESSION_SECRET", default = "")]
     pub session_secret: String,
 
-    /// Partner credentials: `key:secret:mode[:name[:modules[:organization]]]`, split by `;`.
+    /// Where the partner keys were before they moved into the database:
+    /// `key:secret:mode[:name[:modules[:organization]]]`, split by `;`. Only `partner-keys:import` reads them.
     #[env("API_CLIENTS", default = "")]
     pub api_clients: String,
+
+    /// `off` issues and takes no access tokens. Partners then sign every request, as they always could.
+    #[env("PARTNER_OAUTH", default = "on")]
+    pub access_tokens: String,
+
+    /// How long an access token works, from `1m` to `24h`. One that was issued keeps its end.
+    #[env("PARTNER_TOKEN_TTL", default = "1h")]
+    pub token_lifetime: String,
+
+    /// Signs the access tokens, with at least 32 characters. Empty for a key derived from `SUPPLIER_CREDENTIALS_KEY`.
+    /// Another one ends every token that is in use.
+    #[env("PARTNER_TOKEN_SIGNING_KEY", default = "")]
+    pub token_key: String,
 
     /// The first portal users: `name:password[:role[:organization]]`, split by `,`.
     #[env("PORTAL_USERS", default = "")]

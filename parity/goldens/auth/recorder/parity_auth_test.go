@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	"abeds/internal/auth"
+	"abeds/internal/auth/accesstoken"
 	"abeds/internal/auth/hmac"
 	"abeds/internal/config"
 	"abeds/internal/grpcapi"
@@ -77,11 +79,8 @@ func clientJSON(c config.APIClient) m {
 }
 
 func newConfig() *config.Config {
-	cfg := &config.Config{SessionSecret: sessionSecret, APIClients: must(config.ParseAPIClients(apiClients)),
-		PortalUsers: must(config.ParsePortalUsers(portalUsers))}
-	for _, c := range cfg.APIClients {
-		cfg.Clients()[c.Key] = c
-	}
+	cfg := &config.Config{SessionSecret: sessionSecret, PortalUsers: must(config.ParsePortalUsers(portalUsers))}
+	cfg.SetPartnerKeys(must(config.ParseAPIClients(apiClients)))
 	for i := range cfg.PortalUsers {
 		if cfg.PortalUsers[i].Role != config.PortalRolePlatformOwner {
 			cfg.PortalUsers[i].OrganizationID = 1
@@ -93,12 +92,15 @@ func newConfig() *config.Config {
 func TestParityAuthSignature(t *testing.T) {
 	cfg := newConfig()
 	a := auth.New(cfg, nil)
-	clients := make([]grpcapi.Client, 0, len(cfg.APIClients))
-	for _, c := range cfg.APIClients {
-		clients = append(clients, grpcapi.Client{Key: c.Key, Secret: c.Secret, Mode: grpcapi.Mode(c.Mode), Name: c.Name,
-			Modules: c.Modules, OrganizationID: c.OrganizationID})
+	clients := map[string]grpcapi.Client{}
+	for _, c := range must(config.ParseAPIClients(apiClients)) {
+		clients[c.Key] = grpcapi.Client{Key: c.Key, Secret: c.Secret, Mode: grpcapi.Mode(c.Mode), Name: c.Name,
+			Modules: c.Modules, OrganizationID: c.OrganizationID}
 	}
-	g := must(grpcapi.NewAuthenticator(clients))
+	g := grpcapi.NewAuthenticator(func(key string, _ time.Time) (grpcapi.Client, bool) {
+		c, ok := clients[key]
+		return c, ok
+	})
 	at := time.Unix(now, 0)
 	g.SetClockForTest(func() time.Time { return at })
 
@@ -175,6 +177,76 @@ func TestParityAuthSignature(t *testing.T) {
 			"expedia": auth.VerifyEAN(h, "live-key", "live-secret", at)})
 	}
 	save(t, "signature.json.gz", m{"api_clients": apiClients, "now": now, "cases": cases})
+}
+
+// Tokens of a key whose secret was replaced: "old" ends at graceEnds.
+func TestParityAuthTokens(t *testing.T) {
+	const graceEnds = now + 600
+	at := func(second int64) time.Time { return time.Unix(second, 0) }
+	secrets := map[string]string{"derived": "a made-up server secret of the recorder", "other": "another made-up secret of the recorder"}
+	signer := func(name string, ttl time.Duration) *accesstoken.Signer {
+		return must(accesstoken.NewSigner(accesstoken.DeriveKey([]byte(secrets[name])), ttl))
+	}
+	hour := signer("derived", time.Hour)
+	issue := func(s *accesstoken.Signer, key, secret string, end time.Time) string {
+		token, _, err := s.IssueUntil(key, secret, at(now), end)
+		return must(token, err)
+	}
+	good := issue(hour, "live-key", "new-secret", time.Time{})
+	signed, mac, _ := strings.Cut(good, ".")
+	otherSigned, _, _ := strings.Cut(issue(hour, "test-key", "test-secret", time.Time{}), ".")
+	last := map[byte]string{}
+	for i, c := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") {
+		last[c] = string("BCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_A"[i])
+	}
+	tokens := []string{
+		good, issue(signer("derived", time.Minute), "live-key", "new-secret", time.Time{}),
+		issue(hour, "live-key", "old-secret", at(graceEnds)), issue(hour, "live-key", "old-secret", time.Time{}),
+		issue(hour, "test-key", "test-secret", time.Time{}), issue(hour, "test-key", "new-secret", time.Time{}),
+		issue(hour, "nobody", "", time.Time{}), issue(hour, "", "new-secret", time.Time{}), issue(hour, "li&ve<ş>", "secret", time.Time{}),
+		issue(signer("other", time.Hour), "live-key", "new-secret", time.Time{}),
+		"", "abeds_at_", signed, signed + ".", "abeds_at_." + mac, "abeds_at_%%%." + mac, "abeds_at_bm9wZQ." + mac, signed + "==." + mac,
+		"abeds_int_" + strings.TrimPrefix(good, "abeds_at_"), good[:len(good)-1] + last[good[len(good)-1]],
+		good[:len(good)-2] + last[good[len(good)-2]] + good[len(good)-1:], good[:len(good)-4], good + "=", good + ".x", otherSigned + "." + mac,
+		"abeds_at_" + strings.Repeat("A", 2048) + "." + mac,
+	}
+	var cases []m
+	for _, token := range tokens {
+		for _, second := range []int64{now, now + 59, now + 60, graceEnds - 1, graceEnds, now + 3599, now + 3600} {
+			err := hour.Verify(token, at(second), func(key string) (accesstoken.Secrets, bool) {
+				switch key {
+				case "live-key":
+					if second < graceEnds {
+						return accesstoken.Secrets{Current: "new-secret", Previous: "old-secret"}, true
+					}
+					return accesstoken.Secrets{Current: "new-secret"}, true
+				case "test-key":
+					return accesstoken.Secrets{Current: "test-secret"}, true
+				case "li&ve<ş>":
+					return accesstoken.Secrets{Current: "secret"}, true
+				}
+				return accesstoken.Secrets{}, false
+			})
+			outcome := "accepted"
+			if errors.Is(err, accesstoken.ErrExpired) {
+				outcome = "expired"
+			} else if err != nil {
+				outcome = "invalid"
+			}
+			cases = append(cases, m{"token": token, "now": second, "outcome": outcome})
+		}
+	}
+	var headers []m
+	for _, value := range []string{"Bearer abeds_at_x.y", "bearer abeds_at_x.y", "BEARER  abeds_at_x.y ", "  Bearer abeds_at_x.y", "Bearer abeds_at_",
+		"", "Bearer", "Bearer ", "abeds_at_x.y", "ABEDS abeds_at_x.y", "Basic abeds_at_x.y", "Bearer\tabeds_at_x.y", "Bearer abeds_int_x",
+		"Bearer abeds_a", "Bearer ABEDS_AT_x.y", "Bearer apikey=k,signature=s,timestamp=1", "Bearer eyJhbGciOiJIUzI1NiJ9.e30.x"} {
+		token, ok := accesstoken.FromHeader(value)
+		if !ok {
+			token = ""
+		}
+		headers = append(headers, m{"header": value, "is_token": ok, "token": token})
+	}
+	save(t, "tokens.json.gz", m{"secret": secrets["derived"], "now": now, "grace_ends": graceEnds, "cases": cases, "headers": headers})
 }
 
 func TestParityAuthConfig(t *testing.T) {

@@ -1183,6 +1183,21 @@ export const api = Object.assign(apiFn, {
     recordClientPayment: (id, payload) =>
       request(`/internal/v1/clients/${encodeURIComponent(id)}/payments`, { method: 'POST', body: payload }),
 
+    /* Partner keys (operator only, contract §4.10 "Partner keys"). create and
+       rotate answer the secret, once; endsOld is "now" or "after_24_hours". */
+    partnerKeys: {
+      list: () => request('/internal/v1/partner-keys'),
+      create: (payload) => request('/internal/v1/partner-keys', { method: 'POST', body: payload }),
+      update: (key, payload) =>
+        request(`/internal/v1/partner-keys/${encodeURIComponent(key)}`, { method: 'PUT', body: payload }),
+      rotate: (key, endsOld) =>
+        request(`/internal/v1/partner-keys/${encodeURIComponent(key)}/rotate`, { method: 'POST', body: { old_secret_ends: endsOld } }),
+      setActive: (key, active) => (active
+        ? request(`/internal/v1/partner-keys/${encodeURIComponent(key)}/enable`, { method: 'POST' })
+        : request(`/internal/v1/partner-keys/${encodeURIComponent(key)}/disable`, { method: 'POST' })),
+      events: (key) => request(`/internal/v1/partner-keys/${encodeURIComponent(key)}/events`),
+    },
+
     /* Supplier access rules (operator only): which supplier feeds an API
        client or a retail agency may be served. */
     supplierAccess: {

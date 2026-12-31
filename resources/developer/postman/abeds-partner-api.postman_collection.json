@@ -199,6 +199,12 @@
       "value": "",
       "type": "string",
       "description": "Itinerary of a 2-room booking for the partial-cancellation requests in \"7. Cancellation\". Set it by hand (see that folder's description); those requests are skipped while it is empty."
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string",
+      "description": "Set by Request an access token; read by Stats with the access token."
     }
   ],
   "item": [
@@ -332,6 +338,156 @@
                   "    pm.test('base + rates', function () {",
                   "        pm.expect(body).to.include.keys('base', 'rates');",
                   "        pm.expect(body.rates).to.be.an('object');",
+                  "    });",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Request an access token",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{api_key}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{api_secret}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-No-Auth",
+                "value": "true",
+                "description": "Client-side marker read by the collection pre-request script (not sent): do not sign this request; it sends the key and secret with HTTP Basic."
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/client/v1/oauth/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "oauth",
+                "token"
+              ]
+            },
+            "description": "The alternative to signing each request (OAuth 2.0 client credentials): exchange your api key and secret for a short-lived access token. The test script stores it in the collection variable `access_token` for the next request.\n\nResponse: `{\"access_token\":\"abeds_at_…\",\"token_type\":\"Bearer\",\"expires_in\":3600}`. `expires_in` is the lifetime in seconds; there is no refresh token, request a new one the same way.\n\nThis endpoint answers OAuth 2.0 errors, `{\"error\":\"invalid_client\",\"error_description\":\"…\"}`, not the error envelope of the other requests. Call it from your server, never from a page."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.collectionVariables.set('access_token', '');",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    const body = pm.response.json();",
+                  "    pm.test('a Bearer token with a lifetime', function () {",
+                  "        pm.expect(body.access_token).to.be.a('string').and.not.empty;",
+                  "        pm.expect(body.token_type).to.eql('Bearer');",
+                  "        pm.expect(body.expires_in).to.be.above(0);",
+                  "    });",
+                  "    pm.test('the answer is not cacheable', function () {",
+                  "        pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', body.access_token || '');",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stats with the access token",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client-No-Auth",
+                "value": "true",
+                "description": "Client-side marker read by the collection pre-request script (not sent): do not sign this request; it sends the access token."
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/client/v1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "client",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "The same call as **Stats**, authenticated with `Authorization: Bearer <access_token>` instead of a signature. Every request of this collection accepts either.\n\nA token that has run out answers `401 unauthorized` with `details.reason` `token_expired`: request a new one and repeat the call. Skipped when the request before it stored no token."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    if (!pm.collectionVariables.get('access_token')) {",
+                  "        console.warn('[arabiabeds] no access_token yet - run \"Request an access token\" first.');",
+                  "        if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "    }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function () {",
+                  "    pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "    pm.test('X-Abeds-Mode reports the credential mode', function () {",
+                  "        pm.expect(pm.response.headers.get('X-Abeds-Mode')).to.be.oneOf(['live', 'test']);",
                   "    });",
                   "})();"
                 ]

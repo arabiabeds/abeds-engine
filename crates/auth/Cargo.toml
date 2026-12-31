@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 abeds-db = { path = "../db" }
 abeds-foundation = { path = "../foundation" }
+async-trait = "0.1"
 base64 = "0.23"
 hex = "0.4"
 hmac = "0.13"
@@ -18,12 +19,13 @@ pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 percent-encoding = "2"
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11"
 subtle = "2"
 thiserror = "2"
+tokio = { version = "1", features = ["sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
 flate2 = "1"
-serde_json = "1"
 tokio = { version = "1", features = ["macros"] }

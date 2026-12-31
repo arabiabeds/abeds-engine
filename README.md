@@ -5,9 +5,9 @@ One Rust program that does five jobs:
 1. **Searches, quotes and books hotels** at several suppliers at once, and looks after what comes later: changes,
    cancellations, refunds, and bookings whose answer never came.
 2. **Serves the ArabiaBeds Partner API** v1: content, geography, search, booking, messaging and webhooks, over **REST and
-   gRPC**, with signed requests, and test keys that reach no supplier.
-3. **Serves the partners portal**: the screens of our own staff under `/admin` (suppliers, clients and credit, geography,
-   mapping, back office, retail, session log), and what developers of partners need under `/dev`.
+   gRPC**, with signed requests or OAuth 2.0 access tokens, and test keys that reach no supplier.
+3. **Serves the partners portal**: the screens of our own staff under `/admin` (suppliers, clients and credit, partner keys,
+   geography, mapping, back office, retail, session log), and what developers of partners need under `/dev`.
 4. **Serves the retail site**, the booking product for travel agencies, on a host of its own: agencies below agencies,
    credit and ledger, card payments, offers, vouchers, reports, disputes and support.
 5. **Finds what is the same at two suppliers**: hotels, rooms and destinations, as console commands beside the server.
@@ -71,8 +71,7 @@ cargo run
 ```
 
 - Set `DATABASE_URL`, `SUPPLIER_CREDENTIALS_KEY` and `SESSION_SECRET` in `.env`. On a database that the Go service has
-  written to, the last two have to be the ones it used, or no stored credential opens and nobody stays signed in.
-- Partners sign in with the keys in `API_CLIENTS`, and developers with those they make at `/dev/keys`.
+  written to, the last two have to be the ones it used, or no partner key opens and nobody stays signed in.
 - The portal is at `http://localhost:8000`. With `RETAIL_HOST=retail.localhost` the retail site is at
   `http://retail.localhost:8000`. gRPC listens on port 9090.
 - The names and passwords are those of the Go service on the same database.
@@ -98,6 +97,7 @@ All programs together take more than 10 GB of disk. The full picture is in [`doc
 | Command | What it does |
 | --- | --- |
 | `serve` *(default)* | The portal, the retail site and the partner API over REST on one port, gRPC on another, and the work in the background |
+| `partner-keys:import` | Copies the partner keys of `API_CLIENTS` into the database, all of them or none. `--dry-run` shows what it would copy |
 | `match:all` | `match:hotels`, `match:rooms` and `match:destinations`, one after the other until one fails |
 | `match:hotels` | Finds the hotels that two suppliers both sell and merges the certain ones. The others wait for an operator |
 | `match:rooms` | The same for the rooms inside every hotel |
@@ -139,7 +139,7 @@ The host of a request decides which site answers, and nothing of another site is
 
 | Site | Host | Who signs in, and how |
 | --- | --- | --- |
-| Partner API, `/client/v1` | the portal's, and gRPC on its own port | A partner's key: a signature on every request |
+| Partner API, `/client/v1` | the portal's, and gRPC on its own port | A partner's key: a signature on every request, or an access token |
 | Portal, `/admin` and `/dev` | `APP_URL` | A portal account with a role: `viewer`, `operator` or `platform_owner` |
 | Internal Control API, `/internal/v1` | the portal's | A portal session, or a token `abeds_int_…` with a scope |
 | Retail, `/retail/v1` | `RETAIL_HOST` | A user of an agency |
@@ -147,11 +147,12 @@ The host of a request decides which site answers, and nothing of another site is
 
 These are four systems, and none of them accepts what another has issued.
 
-**Partners** sign a request with `SHA512(key + secret + timestamp)`. Their keys are in the setting `API_CLIENTS`. Those that
-developers make in the portal are in the database and are read again every ten seconds. **Each client is a tenant**: a
-booking of somebody else answers `404`, like one that does not exist. A **test** key runs through the same checks, but no supplier is asked and nothing is stored.
+**Partners** sign a request with `SHA512(key + secret + timestamp)`, or exchange the key and the secret at
+`POST /client/v1/oauth/token` for a token that is valid for an hour. The keys are rows in the database: operators make,
+rotate, disable and enable them at Clients & credit. **Each client is a tenant**: a booking of somebody else answers `404`,
+like one that does not exist. A **test** key runs through the same checks, but no supplier is asked and nothing is stored.
 
-The formats of cookies, password hashes and signatures are the Go service's, so whoever moves stays signed in.
+The formats of cookies, password hashes, signatures and tokens are the Go service's, so whoever moves stays signed in.
 
 ## Suppliers
 
@@ -190,7 +191,7 @@ src/                  the Laravel application
 crates/               the engine by domain
   foundation/         ids, money, JSON like Go's, the error envelope, sealing. No I/O
   db/                 every statement against own_portal, transactions, locks
-  auth/               the four ways to sign in
+  auth/               the four ways to sign in, partner keys and tokens
   supplier/           what the engine asks of a supplier
   search/             place, hotels, suppliers, content, page; and the streamed search
   content/            what one supplier says about a hotel, and destination suggestions

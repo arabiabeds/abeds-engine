@@ -1,23 +1,31 @@
-//! Partner credentials: the ones in `API_CLIENTS` and the ones developers get in the portal.
+//! The partner keys that work, as this process holds them.
 //!
 //! ```text
-//! API_CLIENTS  -> ClientRecord::parse_all -> resolve (organization names) -> configured
-//! own_portal.api_credentials -> Clients::reload_issued, again and again   -> issued
+//! own_portal.api_credentials -> Clients::reload, again and again -> one table for REST and gRPC
 //! ```
 //!
-//! Reading the environment is strict: every mistake stops the start. A skipped record would show up
-//! later as a partner's unexplained 401, and a guessed mode or module as a wrong answer that looks
-//! like a right one.
+//! A request costs no database read. The keys themselves are looked after in [`partner_keys`](crate::partner_keys) and
+//! [`developer_keys`](crate::developer_keys), and who changes one takes the [turn] here.
+
+mod turn;
 
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
+use abeds_db::api_credentials::ApiCredential;
+use abeds_db::partner_keys::{self, PartnerKey, Sealed};
 use abeds_foundation::error::{ApiError, Code};
 use abeds_foundation::seal::Sealer;
+use jiff::Timestamp;
+use laravel::db::Transaction;
 use laravel::rate_limit::{self, Limit};
 use serde::Serialize;
+use tokio::sync::Mutex;
+use turn::Found;
+pub use turn::{SupplierRules, Turn};
 
+use crate::access_token::{self, Signer};
 use crate::{ConfigError, Principal, Secret};
 
 /// What a partner's writes do.
@@ -39,7 +47,9 @@ impl Mode {
         }
     }
 
-    fn parse(name: &str) -> Option<Self> {
+    /// Takes the word as it is stored and sent, and no other spelling.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
         [Self::Live, Self::Test].into_iter().find(|mode| mode.as_str() == name)
     }
 }
@@ -85,28 +95,54 @@ impl Module {
     }
 
     /// Ignores case and surrounding spaces.
-    fn parse(name: &str) -> Option<Self> {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
         let name = name.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|module| module.as_str() == name)
     }
 
-    fn names() -> String {
+    /// All of them, as a message lists them.
+    #[must_use]
+    pub fn names() -> String {
         Self::ALL.map(Self::as_str).join(", ")
     }
 }
 
 /// A set of modules, where naming none means all of them.
 ///
-/// `API_CLIENTS` leaves the field out for a client without restrictions, so the empty set has to
-/// stay the permissive one. An unknown name must therefore be an error: dropping it could empty the
-/// set and open everything.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct Modules(Vec<Module>);
+/// The setting and the table leave them out for whoever has no restrictions. A list whose every name is unknown is not
+/// that: it allows nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Modules(Option<Vec<Module>>);
 
 impl Modules {
     #[must_use]
     pub fn allow(&self, module: Module) -> bool {
-        self.0.is_empty() || self.0.contains(&module)
+        self.0.as_ref().is_none_or(|modules| modules.contains(&module))
+    }
+
+    /// The modules of a key as they are stored. A name we do not know grants nothing here: only the other service has that
+    /// module.
+    fn stored(names: Option<&[String]>) -> Self {
+        Self(names.map(|names| names.iter().filter_map(|name| Module::parse(name)).collect()))
+    }
+
+    /// Those of a key as somebody writes them down, where none of them means all. The error is the name that is unknown.
+    pub fn chosen<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<Self, &'a str> {
+        let mut modules = Vec::new();
+        for name in names {
+            let module = Module::parse(name).ok_or(name)?;
+            if !modules.contains(&module) {
+                modules.push(module);
+            }
+        }
+        Ok(Self(Some(modules).filter(|modules| !modules.is_empty())))
+    }
+
+    /// Their names as they are stored: `None` for all of them.
+    #[must_use]
+    pub fn to_names(&self) -> Option<Vec<String>> {
+        let names = |modules: &Vec<Module>| modules.iter().map(|module| module.as_str().to_owned()).collect();
+        self.0.as_ref().map(names)
     }
 
     /// Reads `ENABLED_MODULES`. Only a value of length zero means "all"; one that names no module,
@@ -138,19 +174,74 @@ impl Modules {
                 Module::names()
             )));
         }
-        Ok(Self(modules))
+        Ok(Self(Some(modules)))
     }
 }
 
-/// A partner credential. `key` signs in, `name` is for people and defaults to the key.
+/// A partner credential. `key` signs in, `name` is for people.
 #[derive(Clone, Debug)]
 pub struct Client {
     pub key: String,
     pub secret: Secret,
+    /// The secret before the last change, and until when it still works. The partner has that long to take the new one.
+    pub previous: Option<(Secret, Timestamp)>,
     pub mode: Mode,
     pub name: String,
     pub modules: Modules,
     pub organization_id: i64,
+    /// The account of the developer whose test key it is. `None` for a partner's key.
+    pub portal_user_id: Option<i64>,
+}
+
+impl Client {
+    /// A partner's key of the first organization that may call everything.
+    pub fn new(key: impl Into<String>, secret: impl Into<String>, mode: Mode) -> Self {
+        let key = key.into();
+        Self {
+            name: key.clone(),
+            key,
+            secret: Secret::new(secret),
+            previous: None,
+            mode,
+            modules: Modules::default(),
+            organization_id: 1,
+            portal_user_id: None,
+        }
+    }
+
+    /// The secrets that work now, each with the moment it stops when that is known. The current one comes first.
+    pub fn secrets(&self, now: Timestamp) -> impl Iterator<Item = (&Secret, Option<Timestamp>)> {
+        let previous = self.previous.as_ref();
+        let previous = previous.filter(|(_, until)| now.as_second() < until.as_second());
+        let previous = previous.map(|(secret, until)| (secret, Some(*until)));
+        [(&self.secret, None)].into_iter().chain(previous)
+    }
+
+    /// Opens a stored key. `None` when its secret cannot be read. The flag is `false` when the one before it cannot be.
+    fn open(sealer: &Sealer, stored: &ApiCredential) -> Option<(Self, bool)> {
+        let open = |nonce: &[u8], ciphertext: &[u8]| unseal(sealer, nonce, ciphertext);
+        let secret = open(&stored.secret_nonce, &stored.secret_ciphertext)?;
+        let mut previous = None;
+        if let (Some(nonce), Some(ciphertext), Some(until)) = (
+            &stored.previous_secret_nonce,
+            &stored.previous_secret_ciphertext,
+            stored.previous_secret_until,
+        ) {
+            previous = Some((open(nonce, ciphertext), until));
+        }
+        let is_whole = !matches!(previous, Some((None, _)));
+        let client = Self {
+            key: stored.api_key.clone(),
+            secret,
+            previous: previous.and_then(|(secret, until)| Some((secret?, until))),
+            mode: Mode::parse(&stored.mode)?,
+            name: stored.name.clone(),
+            modules: Modules::stored(stored.modules.as_deref()),
+            organization_id: stored.organization_id,
+            portal_user_id: stored.portal_user_id,
+        };
+        Some((client, is_whole))
+    }
 }
 
 /// The id of an organization the environment names. An unknown name fails: falling back to some
@@ -162,107 +253,23 @@ pub(crate) fn find_organization(slugs: &HashMap<String, i64>, slug: &str, owner:
         .ok_or_else(|| ConfigError(format!("{owner} references unknown Organization {slug:?}")))
 }
 
-/// One record of `API_CLIENTS`: `key:secret:mode[:name[:modules[:organization]]]`.
-///
-/// Parsing needs no database, so it runs first and the organization is looked up in
-/// [`resolve`](Self::resolve).
-#[derive(Clone, Debug)]
-pub struct ClientRecord {
-    client: Client,
-    /// Set when the record names its organization instead of giving the id.
-    organization: Option<String>,
+/// `None` for an empty secret too, because anybody could sign with it.
+fn unseal(sealer: &Sealer, nonce: &[u8], ciphertext: &[u8]) -> Option<Secret> {
+    let secret = String::from_utf8(sealer.open_parts(nonce, ciphertext).ok()?).ok()?;
+    (!secret.is_empty()).then(|| Secret::new(secret))
 }
 
-impl ClientRecord {
-    /// Reads the `;`-separated records. Anything unclear stops the start: a guess here would hand
-    /// out the wrong secret, mode or module.
-    ///
-    /// An empty record is skipped, so a `;` at the end does no harm. A key that appears twice is an
-    /// error, because the later record would silently replace the secret of the earlier one.
-    pub fn parse_all(raw: &str) -> Result<Vec<Self>, ConfigError> {
-        let mut records: Vec<Self> = Vec::new();
-        for record in raw.split(';').map(str::trim).filter(|record| !record.is_empty()) {
-            let record = Self::parse(record)?;
-            if records.iter().any(|other| other.client.key == record.client.key) {
-                return Err(ConfigError(format!(
-                    "API_CLIENTS has a duplicate api key {:?}; each key must appear at most once",
-                    record.client.key
-                )));
-            }
-            records.push(record);
-        }
-        Ok(records)
-    }
+/// A new key and its secret. The first letters tell the two apart, and a test key from a live one.
+#[must_use]
+pub fn new_pair(mode: Mode) -> (String, Secret) {
+    let key = format!("abeds_{}_pk_{}", mode.as_str(), hex::encode(rand::random::<[u8; 8]>()));
+    (key, new_secret(mode))
+}
 
-    // No message repeats the record itself, because it holds the secret.
-    //
-    // The secret and the name cannot contain a colon. One in the name shifts the fields after it
-    // and surfaces as an unknown module, which is why that message mentions the name.
-    fn parse(record: &str) -> Result<Self, ConfigError> {
-        let fields: Vec<&str> = record.splitn(6, ':').map(str::trim).collect();
-        let [key, secret, mode, rest @ ..] = fields.as_slice() else {
-            return Err(ConfigError(format!(
-                "an API_CLIENTS record has {} ':'-separated field(s); want key:secret:mode[:name[:modules[:org]]]",
-                fields.len()
-            )));
-        };
-        if key.is_empty() {
-            return Err(ConfigError("an API_CLIENTS record has an empty api key".to_owned()));
-        }
-        if secret.is_empty() {
-            return Err(ConfigError(format!(
-                "API_CLIENTS record for key {key:?} has an empty secret"
-            )));
-        }
-        let mode = Mode::parse(&mode.to_ascii_lowercase()).ok_or_else(|| {
-            ConfigError(format!(
-                "API_CLIENTS record for key {key:?} has mode {mode:?}; want \"live\" or \"test\""
-            ))
-        })?;
-
-        let field = |index: usize| rest.get(index).copied().filter(|field| !field.is_empty());
-        let modules = field(1).map_or(Ok(Vec::new()), |names| {
-            names
-                .split('|')
-                .map(|name| {
-                    Module::parse(name).ok_or_else(|| {
-                        ConfigError(format!(
-                            "API_CLIENTS entry for key {key:?} has an unrecognized module {name:?} (want \
-                             '|'-separated values from: {}); if this was meant to be part of the client name, the \
-                             name must not contain ':'",
-                            Module::names()
-                        ))
-                    })
-                })
-                .collect()
-        })?;
-        // A positive number is an id and is taken as it is; anything else is a name to look up. A
-        // record without the field belongs to organization 1.
-        let organization = field(2).unwrap_or("1");
-        let organization_id = organization.parse().ok().filter(|id: &i64| *id > 0);
-
-        Ok(Self {
-            client: Client {
-                key: (*key).to_owned(),
-                secret: Secret::new(*secret),
-                mode,
-                name: field(0).unwrap_or(key).to_owned(),
-                modules: Modules(modules),
-                organization_id: organization_id.unwrap_or_default(),
-            },
-            organization: organization_id.is_none().then(|| organization.to_owned()),
-        })
-    }
-
-    /// The credential, once the organization's name is looked up.
-    pub fn resolve(self, slugs: &HashMap<String, i64>) -> Result<Client, ConfigError> {
-        let mut client = self.client;
-        if let Some(slug) = self.organization {
-            let owner = format!("API_CLIENTS entry for key {:?}", client.key);
-            client.organization_id = find_organization(slugs, &slug, &owner)?;
-        }
-        Ok(client)
-    }
+#[must_use]
+pub fn new_secret(mode: Mode) -> Secret {
+    let secret = hex::encode(rand::random::<[u8; 20]>());
+    Secret::new(format!("abeds_{}_sk_{secret}", mode.as_str()))
 }
 
 /// The refusal of a key that may send again after `wait`, which is told in whole seconds.
@@ -275,22 +282,37 @@ fn too_many(wait: Duration) -> ApiError {
 type Index = HashMap<String, Arc<Client>>;
 
 /// Every credential the partner API accepts, for both of its transports. REST and gRPC look a key
-/// up here and nowhere else, so an issued key starts and stops on both at once, and the requests of
+/// up here and nowhere else, so a key starts and stops on both at once, and the requests of
 /// both count together.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Clients {
-    configured: Index,
-    issued: RwLock<Index>,
+    index: RwLock<Index>,
+    /// Opens and seals the secrets in the database. `None` for a table that was filled by hand.
+    sealer: Option<Sealer>,
     limit: Option<Limit>,
+    /// `None` when this server takes no access tokens.
+    tokens: Option<Signer>,
+    /// What new keys wait for. `None` when nobody is restricted here.
+    rules: Option<Arc<dyn SupplierRules>>,
+    /// What the last reading found, for whoever has the [`Turn`].
+    found: Mutex<Option<Found>>,
 }
 
 impl Clients {
-    pub fn new(configured: impl IntoIterator<Item = Client>) -> Self {
+    /// The keys in the database. There are none before the first [`reload`](Self::reload).
+    #[must_use]
+    pub fn stored(sealer: Sealer) -> Self {
         Self {
-            configured: index(configured),
-            issued: RwLock::default(),
-            limit: None,
+            sealer: Some(sealer),
+            ..Self::default()
         }
+    }
+
+    /// Exactly these keys, whatever is in the database.
+    pub fn new(clients: impl IntoIterator<Item = Client>) -> Self {
+        let table = Self::default();
+        table.replace(clients);
+        table
     }
 
     /// Lets no key send more requests than this, so that one partner cannot take the server away from
@@ -301,6 +323,41 @@ impl Clients {
             limit: Some(limit),
             ..self
         }
+    }
+
+    /// Takes access tokens too, beside signed requests.
+    #[must_use]
+    pub fn with_tokens(self, signer: Signer) -> Self {
+        Self {
+            tokens: Some(signer),
+            ..self
+        }
+    }
+
+    /// Takes a new key only after these rules were read again.
+    #[must_use]
+    pub fn under(self, rules: Arc<dyn SupplierRules>) -> Self {
+        Self {
+            rules: Some(rules),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn signer(&self) -> Option<&Signer> {
+        self.tokens.as_ref()
+    }
+
+    /// The access token in an `Authorization` value, with what checks it. A server that takes none finds none, and answers
+    /// such a value like any other it does not know.
+    pub(crate) fn token<'a>(&self, header: &'a str) -> Option<(&Signer, &'a str)> {
+        self.tokens.as_ref().zip(access_token::from_header(header))
+    }
+
+    /// Whether a value presents an access token that this server would take.
+    #[must_use]
+    pub fn takes_token(&self, header: &str) -> bool {
+        self.token(header).is_some()
     }
 
     /// Counts a request to `module`, or refuses it when its key has sent too many.
@@ -323,57 +380,90 @@ impl Clients {
         }
     }
 
-    /// A configured credential wins over an issued one with the same key.
     #[must_use]
     pub fn find(&self, key: &str) -> Option<Arc<Client>> {
-        self.configured.get(key).cloned().or_else(|| {
-            self.issued
-                .read()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(key)
-                .cloned()
+        self.read(|index| index.get(key).cloned())
+    }
+
+    /// Whether any partner could sign in. The key of a developer is none: it is made here, and works also where the keys of
+    /// the partners are still missing.
+    #[must_use]
+    pub fn has_partner(&self) -> bool {
+        self.read(|index| index.values().any(|client| client.portal_user_id.is_none()))
+    }
+
+    /// Reads the keys again. On an error the current ones stay, so that a short database problem locks nobody out.
+    ///
+    /// A key that cannot be opened is left out alone: one damaged row costs one partner and not all of them. When none can
+    /// be, it is the key of this server that is wrong. The Go service changes keys too, so only reading again shows a
+    /// change. New keys that have to wait for the supplier rules are no error: the log names them.
+    pub async fn reload(&self) -> laravel::Result<()> {
+        self.turn().await.reload().await
+    }
+
+    /// Whether this server treats a key as it is stored: it refuses a disabled one, and takes one that works with exactly
+    /// its secrets, the end of the older one and its modules.
+    #[must_use]
+    pub fn is_in_force(&self, key: &PartnerKey) -> bool {
+        let held = self.find(&key.api_key);
+        let Some(stored) = key.credential() else {
+            return held.is_none();
+        };
+        let stored = self.open(&stored).map(|(client, _)| client);
+        held.zip(stored).is_some_and(|(held, stored)| {
+            held.secret == stored.secret && held.previous == stored.previous && held.modules == stored.modules
         })
     }
 
-    /// Whether nobody could sign in as a partner, which the REST check answers with 503.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.configured.is_empty() && self.issued.read().unwrap_or_else(PoisonError::into_inner).is_empty()
+    /// Replaces the keys as a whole: one that is not in the new set stops working.
+    pub fn replace(&self, clients: impl IntoIterator<Item = Client>) {
+        let index = clients
+            .into_iter()
+            .map(|client| (client.key.clone(), Arc::new(client)))
+            .collect();
+        self.change(|current| *current = index);
     }
 
-    /// Reads the issued credentials again. On an error the current ones stay, so that a short
-    /// database problem locks nobody out.
+    /// Seals a secret for the table.
     ///
-    /// It is all or nothing: one credential that cannot be opened keeps the whole new set out. The
-    /// Go service issues and disables keys too, so only reading again shows a change.
-    pub async fn reload_issued(&self, sealer: &Sealer) -> laravel::Result<()> {
-        let mut issued = Vec::new();
-        for credential in abeds_db::api_credentials::active().await? {
-            let secret = sealer.open_parts(&credential.secret_nonce, &credential.secret_ciphertext)?;
-            issued.push(Client {
-                key: credential.api_key,
-                secret: Secret::new(String::from_utf8(secret)?),
-                mode: Mode::parse(&credential.mode)
-                    .ok_or_else(|| ConfigError(format!("api credential {} has an unknown mode", credential.id)))?,
-                name: credential.name,
-                // The table has no modules: an issued key may use everything the deployment has.
-                modules: Modules::default(),
-                organization_id: credential.organization_id,
-            });
+    /// Our key has to open one of the newest secrets there. One sealed with another key would look saved, and no server
+    /// could read it.
+    pub async fn seal(&self, tx: &mut Transaction<'_>, secret: &Secret) -> laravel::Result<Sealed> {
+        let sealer = self.sealer.as_ref();
+        let sealer = sealer.ok_or_else(|| ConfigError("these partner keys are not kept in the database".to_owned()))?;
+        let newest = partner_keys::newest_secrets(tx).await?;
+        let opens = |stored: &Sealed| {
+            let secret = sealer.open_parts(&stored.secret_nonce, &stored.secret_ciphertext);
+            secret.is_ok_and(|secret| !secret.is_empty())
+        };
+        if !newest.is_empty() && !newest.iter().any(opens) {
+            let message = "SUPPLIER_CREDENTIALS_KEY does not open the secrets already stored; restore the key they were \
+                           saved with";
+            tracing::error!(message);
+            return Err(laravel::Error::new(500, ApiError::new(Code::Internal, message)));
         }
-        self.replace_issued(issued);
-        Ok(())
+        let (secret_nonce, secret_ciphertext) = sealer.seal_parts(secret.expose().as_bytes());
+        Ok(Sealed {
+            secret_nonce,
+            secret_ciphertext,
+        })
     }
 
-    /// Replaces the issued credentials as a whole: one that is not in the new set stops working.
-    pub fn replace_issued(&self, issued: impl IntoIterator<Item = Client>) {
-        *self.issued.write().unwrap_or_else(PoisonError::into_inner) = index(issued);
+    /// The secret of a row that this server can read.
+    pub(crate) fn unseal(&self, nonce: &[u8], ciphertext: &[u8]) -> Option<Secret> {
+        unseal(self.sealer.as_ref()?, nonce, ciphertext)
     }
-}
 
-fn index(clients: impl IntoIterator<Item = Client>) -> Index {
-    clients
-        .into_iter()
-        .map(|client| (client.key.clone(), Arc::new(client)))
-        .collect()
+    /// Opens a stored key, see [`Client::open`].
+    fn open(&self, stored: &ApiCredential) -> Option<(Client, bool)> {
+        Client::open(self.sealer.as_ref()?, stored)
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Index)) {
+        change(&mut self.index.write().unwrap_or_else(PoisonError::into_inner));
+    }
+
+    fn read<T>(&self, look: impl FnOnce(&Index) -> T) -> T {
+        look(&self.index.read().unwrap_or_else(PoisonError::into_inner))
+    }
 }

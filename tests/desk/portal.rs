@@ -4,8 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 
-use abeds_auth::Secret;
-use abeds_auth::client::{Client, Clients, Mode, Modules};
+use abeds_auth::client::Clients;
 use abeds_auth::portal::Session;
 use abeds_auth::session::SessionKey;
 use abeds_retail::RetailService;
@@ -31,15 +30,6 @@ pub const SITE: &str = "http://portal.parity.example";
 const SALESFORCE: &str = "https://salesforce.parity.example/";
 /// What stands for everything that is said about a body that cannot be read.
 pub const UNREADABLE: &str = "unreadable";
-/// Those that a client can be given.
-const KEYS: [&str; 6] = [
-    "parity-one-limit",
-    "parity-own-limit",
-    "parity-others",
-    "parity-free-1",
-    "parity-free-2",
-    "parity-free-3",
-];
 
 /// The application on the clone, whose clock begins at `moment`. One test binary has one clock.
 pub fn app_at(moment: &str) -> Application {
@@ -47,10 +37,7 @@ pub fn app_at(moment: &str) -> Application {
 }
 
 pub fn builder_at(moment: &str) -> ApplicationBuilder {
-    desk::builder_at(moment).with_envs([
-        // Without any partner their API says that it is switched off.
-        ("API_CLIENTS", "parity-one-limit:secret of parity-one-limit:live:Parity"),
-    ])
+    desk::builder_at(moment)
 }
 
 pub async fn clean() -> laravel::Result<()> {
@@ -88,27 +75,22 @@ pub async fn ask(app: &Application, cookie: &str, asked: &str, body: &Value) -> 
 /// Puts the made-up organizations with their agencies and clients into the clone.
 pub async fn set_up(app: &Application) -> laravel::Result<Arc<SearchService>> {
     let search = desk::open(app).await?;
-    app.swap(retail(&search)?);
+    app.swap(retail(app, &search).await?);
 
     clean().await?;
     desk::script(include_str!("../../parity/goldens/retail_cancel/agencies.sql")).await?;
     desk::script(include_str!("../../parity/goldens/retail_cases/setup.sql")).await?;
     desk::script(include_str!("../../parity/goldens/operator/setup.sql")).await?;
+    app.resolve::<Clients>().await.reload().await?;
     Ok(search)
 }
 
-/// The retail site for clients with made-up keys.
-pub fn retail(search: &Arc<SearchService>) -> laravel::Result<RetailService> {
-    let keys = KEYS.map(|key| Client {
-        key: key.to_owned(),
-        secret: Secret::new(format!("secret of {key}")),
-        mode: Mode::Live,
-        name: String::new(),
-        modules: Modules::default(),
-        organization_id: 9_000_004,
-    });
-    let retail = desk::retail(search)?.with_clients(Arc::new(Clients::new(keys)));
-    Ok(retail.with_case_site(SALESFORCE))
+/// The retail site for clients with keys of the clone.
+pub async fn retail(app: &Application, search: &Arc<SearchService>) -> laravel::Result<RetailService> {
+    let clients = app.resolve::<Clients>().await;
+    Ok(desk::retail(search)?
+        .with_clients(clients.into())
+        .with_case_site(SALESFORCE))
 }
 
 #[derive(Default, Deserialize)]

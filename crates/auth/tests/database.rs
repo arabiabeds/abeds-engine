@@ -11,7 +11,7 @@ use abeds_auth::portal::{self, Portal, PortalPrincipal, Role, UserRecord};
 use abeds_auth::retail::{Permission, Retail};
 use abeds_auth::session::SessionKey;
 use abeds_auth::throttle::SignInRefused;
-use abeds_auth::{Client, Clients, Mode, Modules, Principal, Refusal, Secret};
+use abeds_auth::{Clients, Mode, Principal, Refusal};
 use abeds_foundation::error::ApiError;
 use abeds_foundation::seal::Sealer;
 use flate2::read::GzDecoder;
@@ -262,24 +262,18 @@ async fn an_issued_key_stops_with_its_owner() -> laravel::Result<()> {
     .update()
     .await?;
 
-    let clients = Clients::new([Client {
-        key: "configured".to_owned(),
-        secret: Secret::new("s"),
-        mode: Mode::Live,
-        name: "Configured".to_owned(),
-        modules: Modules::default(),
-        organization_id: 1,
-    }]);
-    clients.reload_issued(&sealer).await?;
+    let clients = Clients::stored(sealer);
+    clients.reload().await?;
     let issued = clients.find("abeds_test_pk_1").unwrap();
     assert_eq!((issued.secret.expose(), issued.mode), ("issued-secret", Mode::Test));
+    // A developer's key says nothing about whether partners can call.
+    assert!(issued.portal_user_id.is_some() && !clients.has_partner());
 
     db::query!("UPDATE own_portal.portal_users SET status = 'disabled' WHERE username = 'dev'")
         .update()
         .await?;
-    clients.reload_issued(&sealer).await?;
+    clients.reload().await?;
     assert!(clients.find("abeds_test_pk_1").is_none());
-    assert!(clients.find("configured").is_some());
     Ok(())
 }
 

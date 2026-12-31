@@ -105,9 +105,11 @@ knows `crates/supplier` and nothing behind it. A rule that is special to one sup
 ## Signing in
 
 - Four systems, and none accepts what another has issued: partner, portal, internal token, retail.
-- Partner keys come from `API_CLIENTS` and from the portal. The second kind is read again every ten seconds, because the Go
-  service issues and disables them too: a disabled key can go on working here for that long.
-- `SUPPLIER_CREDENTIALS_KEY` seals the keys issued in the portal, the credentials of suppliers and the holds. With another key than the one
+- **A change of a partner key counts from the row it has stored.** What it takes away ends at once on this server, also when
+  the table cannot be read again. What it adds works only after the supplier rules were read behind it
+  (`crates/auth/src/client/turn.rs`). Every write takes the turn first.
+- The other service follows with its next reading: 10 seconds here, 30 in Go.
+- `SUPPLIER_CREDENTIALS_KEY` seals the partner keys, the credentials of suppliers and the holds. With another key than the one
   they were sealed with, none of them opens.
 
 ## Work in the background

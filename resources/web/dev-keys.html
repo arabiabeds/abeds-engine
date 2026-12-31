@@ -105,7 +105,8 @@
 
           <header class="dev-hero">
             <h1>Your API keys</h1>
-            <p class="ab-lead">Use these credentials to sign every request (<a href="/dev#auth">how to sign</a>).
+            <p class="ab-lead">Use these credentials to sign every request, or to request an access token
+              (<a href="/dev#auth">how to authenticate</a>).
               Your <strong>test</strong> key returns real content and real live availability; quotes and bookings
               made with it are validated exactly like live ones and answered with <code class="dev-code-inline">TEST-</code>
               ids, but no hotel is booked and nothing is charged.</p>
@@ -124,7 +125,7 @@
               <span class="ab-sec-rule"></span>
             </div>
             <p class="dev-p">Paste this into a shell. It signs one request with your test key and calls
-              <code class="dev-code-inline">/client/v1/stats</code>.</p>
+              <code class="dev-code-inline">/client/v1/stats</code>, then does the same with an access token.</p>
             <div class="dev-codeblock">
               <div class="ab-codebar">
                 <span>Shell</span>

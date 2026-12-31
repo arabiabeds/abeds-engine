@@ -3,7 +3,7 @@
 //!
 //! The background work is ticks, all in server processes only:
 //!
-//! - `reload-issued-keys`, every 10 seconds: partner keys issued or disabled by another process.
+//! - `reload-partner-keys`, every 10 seconds: partner keys that another process has changed.
 //! - `reload-search-setup`, every 30 seconds: supplier rules, exchange rates, supplier order and tax
 //!   names, which operators change in either service.
 //! - `refresh-exchange-rates`, every 6 hours: from their source into the database.
@@ -31,9 +31,8 @@
 
 use std::sync::{Arc, OnceLock};
 
-use abeds_auth::Clients;
+use abeds_auth::{Clients, api_clients};
 use abeds_foundation::error::ApiError;
-use abeds_foundation::seal::Sealer;
 use abeds_search::SearchService;
 use laravel::container::Callback;
 use laravel::foundation::ApplicationBuilder;
@@ -119,8 +118,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_ticks(|ticks, _| {
             // Ten seconds is how long a disabled key can go on working: the Go service disables
             // keys too, and nothing tells this process about it.
-            in_servers(ticks, 10.seconds(), sign_in::reload_issued_keys)
-                .name("reload-issued-keys")
+            in_servers(ticks, 10.seconds(), sign_in::reload_partner_keys)
+                .name("reload-partner-keys")
                 .immediately();
             in_servers(ticks, 30.seconds(), search::reload_setup).name("reload-search-setup");
             in_servers(ticks, 30.seconds(), search::forget_old).name("forget-old-searches");
@@ -225,14 +224,15 @@ pub async fn prepare() -> laravel::Result<()> {
     if bookings::is_following_up(laravel::config().section())? && !staff.is_connected() {
         tracing::warn!("without the settings SF_* our operations do not hear of bookings they have to settle");
     }
-    sign_in::seed_portal_users(laravel::config().section::<SignIn>()).await?;
-    let clients = laravel::resolve::<Clients>().await?;
-    let sealer = laravel::resolve::<Sealer>().await?;
-    // Loaded here and not only by the tick, or an issued key would be refused right after a start.
-    // A failure keeps nobody else out: the tick tries again.
-    if let Err(error) = clients.reload_issued(&sealer).await {
-        tracing::warn!(%error, "the issued partner keys could not be loaded");
+    let config = laravel::config();
+    let settings = config.section::<SignIn>();
+    sign_in::seed_portal_users(settings).await?;
+    // Loaded here and not only by the tick, or every partner would be refused right after a start. A failure keeps nobody
+    // else out: the tick tries again.
+    if let Err(error) = laravel::resolve::<Clients>().await?.reload().await {
+        tracing::error!(%error, "the partner keys could not be loaded, so the partner API is not available yet");
     }
+    api_clients::report_left_over(&settings.api_clients).await;
     // Until the supplier rules are read only our own staff can search. The tick tries again.
     let search = laravel::resolve::<SearchService>().await?;
     if let Err(error) = search::reload_setup(search).await {

@@ -138,6 +138,7 @@ func TestParitySearchHTTP(t *testing.T) {
 	all := []string{"content", "geography", "search", "booking", "messaging", "webhooks"}
 	cfg := &config.Config{EnabledModules: all, SessionLogMaxBodyBytes: 4 << 20}
 	keys := []string{"key-free", "key-free", "key-some", "key-some", "key-unknown", "key-nothing", "key-test"}
+	known := []config.APIClient{}
 	for _, key := range append(keys, "key-content") {
 		client := config.APIClient{Key: key, Secret: "secret of " + key, Mode: "live", Modules: all}
 		if key == "key-test" {
@@ -146,11 +147,9 @@ func TestParitySearchHTTP(t *testing.T) {
 		if key == "key-content" {
 			client.Modules = []string{"content"}
 		}
-		if _, ok := cfg.Clients()[key]; !ok {
-			cfg.APIClients = append(cfg.APIClients, client)
-			cfg.Clients()[key] = client
-		}
+		known = append(known, client)
 	}
+	cfg.SetPartnerKeys(known)
 	s := New(cfg, nil, nil, nil, nil, booking.NewServiceWithSearch(cfg, searches))
 	logs := t.TempDir()
 	settings := sqlitestore.Config{Dir: logs, Key: bytes.Repeat([]byte{7}, 32), RetentionDays: 30}
