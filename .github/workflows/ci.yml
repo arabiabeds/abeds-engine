@@ -13,15 +13,48 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    rust:
-        name: Rust
+    # Tells the Rust jobs whether a pull request changes only documents. A job that its own `if` skips counts as passed,
+    # while a required check that `paths-ignore` leaves out would wait for ever.
+    changes:
+        name: Changes
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        outputs:
+            only-documents: ${{ steps.files.outputs.only-documents }}
+        steps:
+            # The merge commit of the pull request and its parents: the first one is the branch it goes into.
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 2
+
+            # A Markdown file elsewhere can be part of the program, as those in crates/mapping/prompts are. Without
+            # renames, a file that moves into docs/ also counts where it was.
+            - name: Look for anything but documents
+              id: files
+              run: |
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+                  echo "$files"
+                  [ -n "$files" ] || exit 0
+                  while IFS= read -r file; do
+                      case $file in
+                          docs/* | */README.md) ;;
+                          */*) exit 0 ;;
+                          *.md) ;;
+                          *) exit 0 ;;
+                      esac
+                  done <<< "$files"
+                  echo "only-documents=true" >> "$GITHUB_OUTPUT"
+
+    # Both Rust jobs run unless `changes` has said that there are only documents: also when it fails, and on a push to
+    # main, where it does not run and the cache for later pull requests is filled. Each job has a cache of its own.
+    rust-lint:
+        name: Rust lint
+        needs: changes
+        if: ${{ !cancelled() && needs.changes.outputs.only-documents != 'true' }}
         runs-on: ubuntu-latest
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # With what a debugger wants, the test programs would not fit on the disk.
-            CARGO_PROFILE_DEV_DEBUG: 0
-            CARGO_PROFILE_DEV_STRIP: symbols
         steps:
             - uses: actions/checkout@v7
 
@@ -39,6 +72,27 @@ jobs:
 
             - name: Lint
               run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+    rust-tests:
+        name: Rust tests
+        needs: changes
+        if: ${{ !cancelled() && needs.changes.outputs.only-documents != 'true' }}
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # With what a debugger wants, the test programs would not fit on the disk.
+            CARGO_PROFILE_DEV_DEBUG: 0
+            CARGO_PROFILE_DEV_STRIP: symbols
+        steps:
+            - uses: actions/checkout@v7
+
+            # The compiler of the Dockerfile.
+            - uses: dtolnay/rust-toolchain@1.100
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
 
             # The other tests compare with the Go service on a copy of its data, which never leaves the computer it is on.
             - name: Test
